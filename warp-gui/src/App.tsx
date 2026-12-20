@@ -5,7 +5,6 @@ import {
   Badge,
   Banner,
   Button,
-  Card,
   CodeBlock,
   Heading,
   Stack,
@@ -43,21 +42,86 @@ interface ScanResult {
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+const NODE_ZH: Record<string, string> = {
+  LAX: '美国洛杉矶',
+  SJC: '美国圣何塞',
+  SEA: '美国西雅图',
+  ORD: '美国芝加哥',
+  EWR: '美国纽约',
+  JFK: '美国纽约',
+  IAD: '美国华盛顿',
+  DFW: '美国达拉斯',
+  MIA: '美国迈阿密',
+  ATL: '美国亚特兰大',
+  NRT: '日本东京',
+  HND: '日本东京',
+  KIX: '日本大阪',
+  HKG: '中国香港',
+  SIN: '新加坡',
+  TPE: '中国台湾',
+  ICN: '韩国首尔',
+  FRA: '德国法兰克福',
+  LHR: '英国伦敦',
+  AMS: '荷兰阿姆斯特丹',
+  CDG: '法国巴黎',
+  SYD: '澳大利亚悉尼',
+  YYZ: '加拿大多伦多',
+  YVR: '加拿大温哥华',
+};
+
+const COUNTRY_ZH: Record<string, string> = {
+  CN: '中国',
+  US: '美国',
+  JP: '日本',
+  HK: '香港',
+  SG: '新加坡',
+  TW: '台湾',
+  KR: '韩国',
+  DE: '德国',
+  GB: '英国',
+  NL: '荷兰',
+  FR: '法国',
+  AU: '澳大利亚',
+  CA: '加拿大',
+};
+
+const PROTO_OPTIONS: { value: 'auto' | 'awg' | 'masque-h2' | 'wg'; label: string }[] = [
+  { value: 'auto', label: '自动回退' },
+  { value: 'awg', label: 'AWG (推荐)' },
+  { value: 'masque-h2', label: 'MASQUE-H2' },
+  { value: 'wg', label: 'WireGuard' },
+];
+
+function pingVariant(pingMs: number | null): 'success' | 'warning' | 'error' | 'neutral' {
+  if (pingMs === null) return 'neutral';
+  if (pingMs < 200) return 'success';
+  if (pingMs <= 300) return 'warning';
+  return 'error';
+}
+
 export default function App() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  );
+  const [activeTab, setActiveTab] = useState<'nodes' | 'yaml' | 'logs'>('nodes');
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [proxyInput, setProxyInput] = useState('');
-  const [proto, setProto] = useState<'auto' | 'awg' | 'masque-h2' | 'wg'>('auto');
+  const [proto, setProto] = useState<'auto' | 'awg' | 'masque-h2' | 'wg'>('awg');
   const [sample, setSample] = useState('5');
   const [maxNodes, setMaxNodes] = useState('8');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
   const appendLog = (line: string) => {
-    setLogs((prev) => [...prev.slice(-300), line]);
+    setLogs((prev) => [...prev.slice(-400), line]);
   };
 
   const refreshStatus = async () => {
@@ -76,7 +140,7 @@ export default function App() {
   useEffect(() => {
     refreshStatus();
     if (!isTauri) {
-      appendLog('[Browser Preview] Tauri runtime not detected. Launch via Tauri to run native commands.');
+      appendLog('[Browser Preview] 非 Tauri 环境，仅预览界面。');
       return;
     }
     const unlistenPromise = listen<string>('warp-log', (event) => {
@@ -89,12 +153,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [logs]);
+    if (activeTab === 'logs') {
+      logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [logs, activeTab]);
+
+  const copyText = async (key: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+  };
 
   const handlePrepare = async () => {
     setError(null);
     setBusy('prepare');
+    setActiveTab('logs');
     try {
       const s = await invoke<AppStatus>('prepare_warpscout');
       setStatus(s);
@@ -108,6 +181,7 @@ export default function App() {
   const handleRegister = async (forceFresh = false) => {
     setError(null);
     setBusy('register');
+    setActiveTab('logs');
     try {
       const s = await invoke<AppStatus>('register_account', {
         proxy: proxyInput.trim() || null,
@@ -123,8 +197,8 @@ export default function App() {
 
   const handleScan = async () => {
     setError(null);
-    setScanResult(null);
     setBusy('scan');
+    setActiveTab('logs');
     try {
       if (!status?.warpscoutReady) {
         const s = await invoke<AppStatus>('prepare_warpscout');
@@ -143,6 +217,7 @@ export default function App() {
         maxNodes: Math.max(1, Math.min(16, Number(maxNodes) || 8)),
       });
       setScanResult(res);
+      setActiveTab('nodes');
     } catch (e) {
       setError(String(e));
     } finally {
@@ -159,201 +234,271 @@ export default function App() {
     }
   };
 
-  const handleCopyYaml = async () => {
-    if (!scanResult?.yamlContent) return;
-    await navigator.clipboard.writeText(scanResult.yamlContent);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
-    <main style={{ maxWidth: 960, margin: '0 auto', padding: '20px 24px' }}>
-      <Stack direction="vertical" gap={4}>
-        <Stack direction="horizontal" align="center" justify="between" wrap="wrap" gap={3}>
-          <Stack direction="vertical" gap={1}>
-            <Heading level={2}>Cloudflare WARP Node Scanner</Heading>
-            <Text size="sm" color="secondary">
-              Cross-platform WARP MASQUE-H2 / AWG Scanner &amp; Mihomo Config Generator (Astryx + Tauri)
-            </Text>
-          </Stack>
-          <Stack direction="horizontal" gap={2} align="center">
-            <Badge label={status ? `${status.os} / ${status.arch}` : 'Preview'} />
-            <Badge
-              label={status?.warpscoutReady ? `warpscout ${status.warpscoutVersion}` : 'warpscout 未安装'}
-              variant={status?.warpscoutReady ? 'success' : 'neutral'}
-            />
-            <Badge
-              label={status?.accountReady ? 'WARP 账号就绪' : '未注册账号'}
-              variant={status?.accountReady ? 'success' : 'warning'}
-            />
-          </Stack>
-        </Stack>
-
-        {error && (
-          <Banner
-            status="error"
-            title="操作失败"
-            description={error}
-          />
-        )}
-
-        <Card>
-          <Stack direction="vertical" gap={3}>
-            <Heading level={4}>扫描与注册配置</Heading>
-
-            <Stack direction="horizontal" gap={3} wrap="wrap" align="end">
-              <div style={{ flex: '2 1 260px' }}>
-                <TextInput
-                  label="注册代理（留空自动检测系统代理）"
-                  value={proxyInput}
-                  onChange={setProxyInput}
-                  placeholder="http://127.0.0.1:7897"
-                />
+    <main style={{ maxWidth: 980, margin: '0 auto', padding: '18px 22px' }}>
+      <Stack direction="vertical" gap={3}>
+        {/* Top Header */}
+        <div className="warp-card" style={{ padding: '14px 18px' }}>
+          <Stack direction="horizontal" align="center" justify="between" wrap="wrap" gap={3}>
+            <Stack direction="horizontal" align="center" gap={3}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  background: 'linear-gradient(135deg, #f38020, #f6821f)',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 800,
+                  fontSize: 18,
+                  flexShrink: 0,
+                }}
+              >
+                W
               </div>
-
-              <Stack direction="vertical" gap={1} style={{ flex: '1 1 160px' }}>
-                <Text size="sm">扫描协议</Text>
-                <select
-                  value={proto}
-                  onChange={(e) => setProto(e.target.value as 'auto' | 'awg' | 'masque-h2' | 'wg')}
-                  style={{
-                    height: 36,
-                    borderRadius: 8,
-                    padding: '0 10px',
-                    border: '1px solid var(--color-border-primary, #ccc)',
-                    background: 'transparent',
-                    color: 'inherit',
-                  }}
-                >
-                  <option value="auto">自动 (MASQUE-H2 → AWG)</option>
-                  <option value="awg">AWG (AmneziaWG，推荐)</option>
-                  <option value="masque-h2">MASQUE-H2</option>
-                  <option value="wg">WireGuard (WG)</option>
-                </select>
+              <Stack direction="vertical" gap={0}>
+                <Heading level={3}>Cloudflare WARP 节点优选</Heading>
+                <Text size="sm" color="secondary">
+                  {status ? `${status.os} / ${status.arch}` : '跨平台桌面端'} · 自动生成 Mihomo / Clash 配置
+                </Text>
               </Stack>
-
-              <div style={{ width: 110 }}>
-                <TextInput label="每段抽样 (-n)" value={sample} onChange={setSample} placeholder="5" />
-              </div>
-
-              <div style={{ width: 110 }}>
-                <TextInput label="导出节点数" value={maxNodes} onChange={setMaxNodes} placeholder="8" />
-              </div>
             </Stack>
 
-            <Stack direction="horizontal" gap={2} wrap="wrap">
-              <Button
-                label={busy === 'scan' ? '正在扫描...' : '一键扫描并生成配置'}
-                variant="primary"
-                isLoading={busy === 'scan'}
-                isDisabled={busy !== null || !isTauri}
-                onClick={handleScan}
+            <Stack direction="horizontal" gap={2} align="center" wrap="wrap">
+              <Badge
+                label={status?.warpscoutReady ? `warpscout ${status.warpscoutVersion}` : '工具未就绪'}
+                variant={status?.warpscoutReady ? 'success' : 'neutral'}
+              />
+              <Badge
+                label={status?.accountReady ? '账号已就绪' : '未注册账号'}
+                variant={status?.accountReady ? 'success' : 'warning'}
               />
               <Button
-                label={busy === 'prepare' ? '下载中...' : '准备 warpscout'}
-                variant="secondary"
-                isLoading={busy === 'prepare'}
-                isDisabled={busy !== null || !isTauri}
-                onClick={handlePrepare}
-              />
-              <Button
-                label={busy === 'register' ? '注册中...' : '重新注册 WARP 账号'}
-                variant="secondary"
-                isLoading={busy === 'register'}
-                isDisabled={busy !== null || !isTauri}
-                onClick={() => handleRegister(true)}
-              />
-              <Button
-                label="打开配置目录"
+                label={theme === 'dark' ? '浅色模式' : '深色模式'}
                 variant="ghost"
+                size="sm"
+                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              />
+              <Button
+                label="打开目录"
+                variant="ghost"
+                size="sm"
                 isDisabled={!isTauri}
                 onClick={handleOpenDir}
               />
             </Stack>
           </Stack>
-        </Card>
+        </div>
 
-        {scanResult && (
-          <Card>
-            <Stack direction="vertical" gap={3}>
-              <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={2}>
-                <Stack direction="horizontal" gap={2} align="center">
-                  <Heading level={4}>可用节点（共 {scanResult.totalWorking} 个，已选前 {scanResult.selected.length} 个）</Heading>
-                  <Badge label={scanResult.protocol.toUpperCase()} variant="blue" />
-                </Stack>
-                <Stack direction="horizontal" gap={2}>
-                  <Button
-                    label={copied ? '已复制 YAML' : '复制 Mihomo YAML'}
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleCopyYaml}
-                  />
-                  <Button
-                    label="打开所在目录"
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleOpenDir}
-                  />
-                </Stack>
+        {error && <Banner status="error" title="操作失败" description={error} />}
+
+        {/* Control Panel */}
+        <div className="warp-card">
+          <Stack direction="vertical" gap={3}>
+            <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={2}>
+              <Stack direction="horizontal" align="center" gap={2} wrap="wrap">
+                <Text size="sm" color="secondary">
+                  扫描协议
+                </Text>
+                <div className="warp-segmented">
+                  {PROTO_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`warp-seg-btn ${proto === opt.value ? 'active' : ''}`}
+                      onClick={() => setProto(opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </Stack>
 
-              <Text size="sm" color="secondary">
-                已导出至：{scanResult.outputPath}
-              </Text>
-
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border-primary, #ddd)' }}>
-                    <th style={{ padding: '6px 8px' }}>#</th>
-                    <th style={{ padding: '6px 8px' }}>Endpoint</th>
-                    <th style={{ padding: '6px 8px' }}>Ping</th>
-                    <th style={{ padding: '6px 8px' }}>Node</th>
-                    <th style={{ padding: '6px 8px' }}>Location</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {scanResult.selected.map((item, idx) => (
-                    <tr key={item.endpoint} style={{ borderBottom: '1px solid var(--color-border-secondary, #eee)' }}>
-                      <td style={{ padding: '6px 8px' }}>{idx + 1}</td>
-                      <td style={{ padding: '6px 8px', fontFamily: 'monospace' }}>{item.endpoint}</td>
-                      <td style={{ padding: '6px 8px' }}>{item.pingText}</td>
-                      <td style={{ padding: '6px 8px' }}>{item.node}</td>
-                      <td style={{ padding: '6px 8px' }}>{item.location}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <CodeBlock code={scanResult.yamlContent} language="yaml" />
+              <Stack direction="horizontal" gap={2}>
+                <Button
+                  label={busy === 'scan' ? '扫描中...' : '一键扫描并生成'}
+                  variant="primary"
+                  isLoading={busy === 'scan'}
+                  isDisabled={busy !== null || !isTauri}
+                  onClick={handleScan}
+                />
+                <Button
+                  label={busy === 'register' ? '注册中...' : '重置账号'}
+                  variant="secondary"
+                  isLoading={busy === 'register'}
+                  isDisabled={busy !== null || !isTauri}
+                  onClick={() => handleRegister(true)}
+                />
+                {!status?.warpscoutReady && (
+                  <Button
+                    label={busy === 'prepare' ? '下载中...' : '下载工具'}
+                    variant="secondary"
+                    isLoading={busy === 'prepare'}
+                    isDisabled={busy !== null || !isTauri}
+                    onClick={handlePrepare}
+                  />
+                )}
+              </Stack>
             </Stack>
-          </Card>
-        )}
 
-        <Card>
-          <Stack direction="vertical" gap={2}>
-            <Stack direction="horizontal" justify="between" align="center">
-              <Heading level={4}>实时日志</Heading>
-              <Button label="清空日志" variant="ghost" size="sm" onClick={() => setLogs([])} />
+            <Stack direction="horizontal" gap={3} wrap="wrap" align="end">
+              <div style={{ flex: '2 1 280px' }}>
+                <TextInput
+                  label="注册代理（留空自动读取系统代理）"
+                  value={proxyInput}
+                  onChange={setProxyInput}
+                  placeholder="http://127.0.0.1:7897"
+                />
+              </div>
+              <div style={{ width: 120 }}>
+                <TextInput label="每段抽样 (-n)" value={sample} onChange={setSample} placeholder="5" />
+              </div>
+              <div style={{ width: 120 }}>
+                <TextInput label="导出节点数" value={maxNodes} onChange={setMaxNodes} placeholder="8" />
+              </div>
             </Stack>
-            <pre
-              style={{
-                margin: 0,
-                padding: 12,
-                borderRadius: 8,
-                background: 'var(--color-bg-secondary, rgba(128,128,128,0.1))',
-                maxHeight: 240,
-                overflowY: 'auto',
-                fontSize: 12,
-                lineHeight: 1.5,
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-all',
-              }}
-            >
-              {logs.length > 0 ? logs.join('\n') : '等待操作...'}
-              <div ref={logEndRef} />
-            </pre>
           </Stack>
-        </Card>
+        </div>
+
+        {/* Tabbed Content Area */}
+        <div className="warp-card">
+          <Stack direction="vertical" gap={3}>
+            <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={2}>
+              <div className="warp-segmented">
+                <button
+                  type="button"
+                  className={`warp-seg-btn ${activeTab === 'nodes' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('nodes')}
+                >
+                  可用节点 {scanResult ? `(${scanResult.selected.length}/${scanResult.totalWorking})` : ''}
+                </button>
+                <button
+                  type="button"
+                  className={`warp-seg-btn ${activeTab === 'yaml' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('yaml')}
+                >
+                  Mihomo YAML
+                </button>
+                <button
+                  type="button"
+                  className={`warp-seg-btn ${activeTab === 'logs' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('logs')}
+                >
+                  实时日志 {logs.length > 0 ? `(${logs.length})` : ''}
+                </button>
+              </div>
+
+              {activeTab === 'nodes' && scanResult && (
+                <Stack direction="horizontal" gap={2} align="center">
+                  <Badge label={scanResult.protocol.toUpperCase()} variant="blue" />
+                  <Button
+                    label={copiedKey === 'yaml' ? '已复制 YAML' : '复制配置'}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => copyText('yaml', scanResult.yamlContent)}
+                  />
+                </Stack>
+              )}
+
+              {activeTab === 'yaml' && scanResult && (
+                <Button
+                  label={copiedKey === 'yaml' ? '已复制 YAML' : '复制完整 YAML'}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => copyText('yaml', scanResult.yamlContent)}
+                />
+              )}
+
+              {activeTab === 'logs' && (
+                <Button label="清空日志" variant="ghost" size="sm" onClick={() => setLogs([])} />
+              )}
+            </Stack>
+
+            {/* Tab 1: Endpoints */}
+            {activeTab === 'nodes' && (
+              scanResult ? (
+                <Stack direction="vertical" gap={2}>
+                  <Text size="sm" color="secondary">
+                    已导出至：{scanResult.outputPath}
+                  </Text>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table className="warp-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>节点地址</th>
+                          <th>延迟</th>
+                          <th>机房位置</th>
+                          <th>外部识别地区</th>
+                          <th style={{ textAlign: 'right' }}>操作</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {scanResult.selected.map((item, idx) => (
+                          <tr key={item.endpoint}>
+                            <td>{idx + 1}</td>
+                            <td style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 500 }}>
+                              {item.endpoint}
+                            </td>
+                            <td>
+                              <Badge label={item.pingText} variant={pingVariant(item.pingMs)} />
+                            </td>
+                            <td>
+                              {NODE_ZH[item.node] ? `${NODE_ZH[item.node]} (${item.node})` : `${item.node} ${item.location}`}
+                            </td>
+                            <td>
+                              <Badge
+                                label={COUNTRY_ZH[item.seenAs] ? `${COUNTRY_ZH[item.seenAs]} (${item.seenAs})` : item.seenAs}
+                                variant={item.seenAs === 'CN' ? 'warning' : 'success'}
+                              />
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <Button
+                                label={copiedKey === item.endpoint ? '已复制' : '复制 IP'}
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => copyText(item.endpoint, item.endpoint)}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Stack>
+              ) : (
+                <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--app-muted)' }}>
+                  <Text size="sm" color="secondary">
+                    点击上方「一键扫描并生成」开始优选低延迟 WARP 节点
+                  </Text>
+                </div>
+              )
+            )}
+
+            {/* Tab 2: YAML */}
+            {activeTab === 'yaml' && (
+              scanResult ? (
+                <CodeBlock code={scanResult.yamlContent} language="yaml" />
+              ) : (
+                <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--app-muted)' }}>
+                  <Text size="sm" color="secondary">
+                    扫描完成后将在此显示生成的 Mihomo YAML 配置
+                  </Text>
+                </div>
+              )
+            )}
+
+            {/* Tab 3: Logs */}
+            {activeTab === 'logs' && (
+              <pre className="warp-log-box">
+                {logs.length > 0 ? logs.join('\n') : '等待操作...'}
+                <div ref={logEndRef} />
+              </pre>
+            )}
+          </Stack>
+        </div>
       </Stack>
     </main>
   );
