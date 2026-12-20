@@ -706,12 +706,24 @@ async fn register_zero_trust(
         .map_err(|e| format!("Task join error: {e}"))?
 }
 
+fn extract_jwt(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(idx) = trimmed.find("token=") {
+        let after = &trimmed[idx + 6..];
+        let end = after
+            .find(|c: char| c == '"' || c == '\'' || c == '&' || c.is_whitespace())
+            .unwrap_or(after.len());
+        return after[..end].to_string();
+    }
+    trimmed.trim_matches('"').trim_matches('\'').to_string()
+}
+
 fn register_zero_trust_blocking(
     app: AppHandle,
     jwt: String,
     proxy: Option<String>,
 ) -> Result<AppStatus, String> {
-    let jwt = jwt.trim().to_string();
+    let jwt = extract_jwt(&jwt);
     if jwt.is_empty() {
         return Err("请填写 Zero Trust JWT Token".to_string());
     }
@@ -937,6 +949,36 @@ fn scan_endpoints_blocking(
 }
 
 #[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let url = url.trim();
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Invalid URL".to_string());
+    }
+    #[cfg(windows)]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn open_data_dir() -> Result<(), String> {
     let dir = get_data_dir()?;
     #[cfg(windows)]
@@ -972,7 +1014,8 @@ pub fn run() {
             register_account,
             register_zero_trust,
             scan_endpoints,
-            open_data_dir
+            open_data_dir,
+            open_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

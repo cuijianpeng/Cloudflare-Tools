@@ -172,7 +172,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'nodes' | 'yaml' | 'logs'>('nodes');
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [accountMode, setAccountMode] = useState<'warp' | 'zero-trust'>('warp');
+  const [ztTeam, setZtTeam] = useState('');
   const [ztJwt, setZtJwt] = useState('');
+  const [showZtForm, setShowZtForm] = useState(false);
   const [proxyInput, setProxyInput] = useState('');
   const [proto, setProto] = useState<'auto' | 'masque' | 'awg' | 'wg'>('masque');
   const [sample, setSample] = useState('5');
@@ -292,6 +294,7 @@ export default function App() {
       });
       setStatus(s);
       setZtJwt('');
+      setShowZtForm(false);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -563,23 +566,63 @@ export default function App() {
 
               {accountMode === 'zero-trust' && (
                 <div style={{ marginTop: 12 }}>
-                  <Stack direction="horizontal" gap={2} wrap="wrap" align="end">
-                    <div style={{ flex: '1 1 360px' }}>
-                      <TextInput
-                        label="Zero Trust JWT Token（访问 https://<团队名>.cloudflareaccess.com/warp 登录后复制）"
-                        value={ztJwt}
-                        onChange={setZtJwt}
-                        placeholder="eyJhbGciOiJSUzI1NiIs..."
+                  {status?.zeroTrustReady && !showZtForm ? (
+                    <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={2}>
+                      <Stack direction="horizontal" gap={2} align="center">
+                        <Badge label="已绑定 Zero Trust 团队设备" variant="success" />
+                        <Text size="sm" color="secondary">
+                          密钥已保存在本地，直接点击下方扫描即可
+                        </Text>
+                      </Stack>
+                      <Button
+                        label="更换 / 重新绑定"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowZtForm(true)}
                       />
-                    </div>
-                    <Button
-                      label={busy === 'zt-register' ? '注册中...' : status?.zeroTrustReady ? '重新绑定 Zero Trust' : '注册 Zero Trust 设备'}
-                      variant="secondary"
-                      isLoading={busy === 'zt-register'}
-                      isDisabled={busy !== null || !isTauri || !ztJwt.trim()}
-                      onClick={handleRegisterZeroTrust}
-                    />
-                  </Stack>
+                    </Stack>
+                  ) : (
+                    <Stack direction="vertical" gap={2}>
+                      <Stack direction="horizontal" gap={2} wrap="wrap" align="end">
+                        <div style={{ width: 200 }}>
+                          <TextInput
+                            label="1. 输入团队名"
+                            value={ztTeam}
+                            onChange={setZtTeam}
+                            placeholder="例如 myteam"
+                          />
+                        </div>
+                        <Button
+                          label="打开登录页"
+                          variant="secondary"
+                          isDisabled={!isTauri || !ztTeam.trim()}
+                          onClick={() =>
+                            invoke('open_url', {
+                              url: `https://${ztTeam.trim()}.cloudflareaccess.com/warp`,
+                            }).catch((e) => setError(String(e)))
+                          }
+                        />
+                        <div style={{ flex: '1 1 280px' }}>
+                          <TextInput
+                            label="2. 粘贴 Token（支持直接粘贴整行源码，自动提取）"
+                            value={ztJwt}
+                            onChange={setZtJwt}
+                            placeholder="eyJ... 或包含 token=... 的整行文本"
+                          />
+                        </div>
+                        <Button
+                          label={busy === 'zt-register' ? '绑定中...' : '绑定设备'}
+                          variant="primary"
+                          isLoading={busy === 'zt-register'}
+                          isDisabled={busy !== null || !isTauri || !ztJwt.trim()}
+                          onClick={handleRegisterZeroTrust}
+                        />
+                        {status?.zeroTrustReady && (
+                          <Button label="取消" variant="ghost" size="sm" onClick={() => setShowZtForm(false)} />
+                        )}
+                      </Stack>
+                    </Stack>
+                  )}
                 </div>
               )}
             </div>
