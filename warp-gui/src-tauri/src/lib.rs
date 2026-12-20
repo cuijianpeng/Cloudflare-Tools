@@ -1,3 +1,4 @@
+use base64::Engine;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -6,6 +7,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use tauri::{AppHandle, Emitter};
+use x25519_dalek::{PublicKey, StaticSecret};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -23,7 +25,18 @@ pub struct AppStatus {
     pub warpscout_ready: bool,
     pub warpscout_version: String,
     pub account_ready: bool,
+    pub zero_trust_ready: bool,
     pub detected_proxy: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZeroTrustAccount {
+    pub private_key: String,
+    pub public_key: String,
+    pub ip: String,
+    pub ipv6: Option<String>,
+    pub reserved: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -346,30 +359,52 @@ fn country_to_zh(code: &str) -> &str {
     }
 }
 
-fn format_node_name(proto: &str, idx: usize, item: &EndpointItem) -> String {
+fn format_node_name(proto: &str, idx: usize, item: &EndpointItem, is_zt: bool) -> String {
     let tag = match proto {
         "awg" => "AWG",
         "wg" => "WG",
         "masque" => "MASQUE",
         _ => "H2",
     };
+    let brand = if is_zt { "ZT" } else { "WARP" };
     let colo_zh = node_to_zh(&item.node);
     let seen_zh = country_to_zh(&item.seen_as);
-    format!("WARP-{tag}-{:02} {colo_zh} (识别:{seen_zh})", idx + 1)
+    format!("{brand}-{tag}-{:02} {colo_zh} (识别:{seen_zh})", idx + 1)
 }
 
 fn build_mihomo_yaml(
     proto: &str,
     best_yaml: &str,
     selected: &[EndpointItem],
+    zt: Option<&ZeroTrustAccount>,
 ) -> Result<String, String> {
-    let private_key = get_yaml_value(best_yaml, "private-key")
-        .ok_or_else(|| "best-mihomo.yaml missing private-key".to_string())?;
-    let public_key = get_yaml_value(best_yaml, "public-key")
-        .ok_or_else(|| "best-mihomo.yaml missing public-key".to_string())?;
-    let ip = get_yaml_value(best_yaml, "ip")
-        .ok_or_else(|| "best-mihomo.yaml missing ip".to_string())?;
-    let ipv6 = get_yaml_value(best_yaml, "ipv6");
+    let is_wg_like = proto == "awg" || proto == "wg";
+    let use_zt = is_wg_like && zt.is_some();
+
+    let private_key = if let Some(acc) = zt.filter(|_| is_wg_like) {
+        acc.private_key.clone()
+    } else {
+        get_yaml_value(best_yaml, "private-key")
+            .ok_or_else(|| "best-mihomo.yaml missing private-key".to_string())?
+    };
+    let public_key = if let Some(acc) = zt.filter(|_| is_wg_like) {
+        acc.public_key.clone()
+    } else {
+        get_yaml_value(best_yaml, "public-key")
+            .ok_or_else(|| "best-mihomo.yaml missing public-key".to_string())?
+    };
+    let ip = if let Some(acc) = zt.filter(|_| is_wg_like) {
+        acc.ip.clone()
+    } else {
+        get_yaml_value(best_yaml, "ip")
+            .ok_or_else(|| "best-mihomo.yaml missing ip".to_string())?
+    };
+    let ipv6 = if let Some(acc) = zt.filter(|_| is_wg_like) {
+        acc.ipv6.clone()
+    } else {
+        get_yaml_value(best_yaml, "ipv6")
+    };
+    let reserved = zt.filter(|_| is_wg_like).and_then(|a| a.reserved.clone());
     let sni = get_yaml_value(best_yaml, "sni");
 
     let mut awg_options = Vec::new();
@@ -395,7 +430,7 @@ fn build_mihomo_yaml(
     let node_names: Vec<String> = selected
         .iter()
         .enumerate()
-        .map(|(idx, item)| format_node_name(proto, idx, item))
+        .map(|(idx, item)| format_node_name(proto, idx, item, use_zt))
         .collect();
 
     let mut lines = vec![
@@ -425,6 +460,10 @@ fn build_mihomo_yaml(
             lines.push(format!("      - server: {server}"));
             lines.push(format!("        port: {port}"));
             lines.push(format!("        public-key: {}", quote_yaml(&public_key)));
+            if let Some(ref res) = reserved {
+                let res_str: Vec<String> = res.iter().map(|b| b.to_string()).collect();
+                lines.push(format!("        reserved: [{}]", res_str.join(", ")));
+            }
             lines.push("        allowed-ips: ['0.0.0.0/0']".to_string());
             lines.push("        persistent-keepalive: 25".to_string());
             for opt in &awg_options {
@@ -502,6 +541,7 @@ fn get_status() -> Result<AppStatus, String> {
     };
 
     let account_ready = data_dir.join("warpscout-account.json").is_file();
+    let zero_trust_ready = data_dir.join("zero-trust-account.json").is_file();
     let output_path = data_dir.join("warp-multi.yaml");
 
     Ok(AppStatus {
@@ -512,6 +552,7 @@ fn get_status() -> Result<AppStatus, String> {
         warpscout_ready,
         warpscout_version,
         account_ready,
+        zero_trust_ready,
         detected_proxy: detect_system_proxy(),
     })
 }
@@ -655,15 +696,126 @@ fn register_account_blocking(
 }
 
 #[tauri::command]
+async fn register_zero_trust(
+    app: AppHandle,
+    jwt: String,
+    proxy: Option<String>,
+) -> Result<AppStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || register_zero_trust_blocking(app, jwt, proxy))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn register_zero_trust_blocking(
+    app: AppHandle,
+    jwt: String,
+    proxy: Option<String>,
+) -> Result<AppStatus, String> {
+    let jwt = jwt.trim().to_string();
+    if jwt.is_empty() {
+        return Err("请填写 Zero Trust JWT Token".to_string());
+    }
+
+    let data_dir = get_data_dir()?;
+    emit_log(&app, "正在生成 Zero Trust X25519 密钥对...");
+
+    let secret = StaticSecret::random_from_rng(rand::rngs::OsRng);
+    let public = PublicKey::from(&secret);
+    let priv_b64 = base64::engine::general_purpose::STANDARD.encode(secret.to_bytes());
+    let pub_b64 = base64::engine::general_purpose::STANDARD.encode(public.as_bytes());
+
+    let effective_proxy = proxy
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(detect_system_proxy);
+
+    let mut builder = reqwest::blocking::Client::builder();
+    if let Some(ref p) = effective_proxy {
+        emit_log(&app, format!("通过代理 {p} 注册 Zero Trust 设备..."));
+        if let Ok(prx) = reqwest::Proxy::all(p) {
+            builder = builder.proxy(prx);
+        }
+    } else {
+        emit_log(&app, "正在直连 Cloudflare API 注册 Zero Trust 设备...");
+    }
+
+    let client = builder.build().map_err(|e| format!("HTTP client error: {e}"))?;
+    let body = serde_json::json!({
+        "key": pub_b64,
+        "install_id": "",
+        "fcm_token": "",
+        "tos": "2026-01-01T00:00:00.000Z",
+        "type": "Android",
+        "locale": "en_US"
+    });
+
+    let resp = client
+        .post("https://api.cloudflareclient.com/v0a2158/reg")
+        .header("CF-Access-Jwt-Assertion", &jwt)
+        .header("User-Agent", "okhttp/3.12.1")
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .send()
+        .map_err(|e| format!("Zero Trust 注册请求失败: {e}"))?;
+
+    let status = resp.status();
+    let text = resp.text().unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!("Zero Trust 注册失败 (HTTP {status}): {text}"));
+    }
+
+    let json: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("解析响应失败: {e}"))?;
+
+    let v4 = json["config"]["interface"]["addresses"]["v4"]
+        .as_str()
+        .ok_or_else(|| "响应缺少 IPv4 地址".to_string())?
+        .to_string();
+    let v6 = json["config"]["interface"]["addresses"]["v6"]
+        .as_str()
+        .map(|s| s.to_string());
+    let peer_pub = json["config"]["peers"][0]["public_key"]
+        .as_str()
+        .unwrap_or("bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=")
+        .to_string();
+    let reserved = json["config"]["client_id"].as_str().and_then(|cid| {
+        base64::engine::general_purpose::STANDARD
+            .decode(cid)
+            .ok()
+            .filter(|bytes| bytes.len() == 3)
+    });
+
+    let acc = ZeroTrustAccount {
+        private_key: priv_b64,
+        public_key: peer_pub,
+        ip: v4,
+        ipv6: v6,
+        reserved,
+    };
+
+    let zt_file = data_dir.join("zero-trust-account.json");
+    let serialized =
+        serde_json::to_string_pretty(&acc).map_err(|e| format!("序列化失败: {e}"))?;
+    fs::write(&zt_file, serialized).map_err(|e| format!("保存 Zero Trust 账号失败: {e}"))?;
+
+    emit_log(&app, format!("Zero Trust 设备注册成功 -> {}", zt_file.display()));
+    get_status()
+}
+
+#[tauri::command]
 async fn scan_endpoints(
     app: AppHandle,
     proto: String,
     sample: u32,
     max_nodes: usize,
+    use_zero_trust: Option<bool>,
 ) -> Result<ScanResult, String> {
-    tauri::async_runtime::spawn_blocking(move || scan_endpoints_blocking(app, proto, sample, max_nodes))
-        .await
-        .map_err(|e| format!("Task join error: {e}"))?
+    let zt_flag = use_zero_trust.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_endpoints_blocking(app, proto, sample, max_nodes, zt_flag)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 fn scan_endpoints_blocking(
@@ -671,6 +823,7 @@ fn scan_endpoints_blocking(
     proto: String,
     sample: u32,
     max_nodes: usize,
+    use_zero_trust: bool,
 ) -> Result<ScanResult, String> {
     let data_dir = get_data_dir()?;
     let exe = warpscout_exe_path(&data_dir);
@@ -745,7 +898,30 @@ fn scan_endpoints_blocking(
     let take_n = max_nodes.clamp(1, 16);
     let selected: Vec<EndpointItem> = all_items.into_iter().take(take_n).collect();
 
-    let yaml_content = build_mihomo_yaml(&used_proto, &best_text, &selected)?;
+    let zt_account = if use_zero_trust {
+        let zt_file = data_dir.join("zero-trust-account.json");
+        if zt_file.is_file() {
+            let raw = fs::read_to_string(&zt_file)
+                .map_err(|e| format!("Failed reading zero-trust-account.json: {e}"))?;
+            let acc: ZeroTrustAccount = serde_json::from_str(&raw)
+                .map_err(|e| format!("Invalid zero-trust-account.json: {e}"))?;
+            if used_proto == "masque" || used_proto == "masque-h2" {
+                emit_log(
+                    &app,
+                    "提示：Zero Trust 密钥仅适用于 AWG / WireGuard，当前 MASQUE 将继续使用普通 WARP 凭证。",
+                );
+            } else {
+                emit_log(&app, "已启用 Zero Trust 团队设备密钥生成 Mihomo 配置。");
+            }
+            Some(acc)
+        } else {
+            return Err("已选择 Zero Trust 模式，但尚未注册 Zero Trust 设备，请先填写 JWT 注册。".to_string());
+        }
+    } else {
+        None
+    };
+
+    let yaml_content = build_mihomo_yaml(&used_proto, &best_text, &selected, zt_account.as_ref())?;
     fs::write(&output_file, &yaml_content)
         .map_err(|e| format!("Failed writing warp-multi.yaml: {e}"))?;
 
@@ -801,6 +977,7 @@ pub fn run() {
             get_status,
             prepare_warpscout,
             register_account,
+            register_zero_trust,
             scan_endpoints,
             open_data_dir
         ])

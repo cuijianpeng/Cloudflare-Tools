@@ -20,6 +20,7 @@ interface AppStatus {
   warpscoutReady: boolean;
   warpscoutVersion: string;
   accountReady: boolean;
+  zeroTrustReady: boolean;
   detectedProxy: string | null;
 }
 
@@ -170,6 +171,8 @@ export default function App() {
   );
   const [activeTab, setActiveTab] = useState<'nodes' | 'yaml' | 'logs'>('nodes');
   const [status, setStatus] = useState<AppStatus | null>(null);
+  const [accountMode, setAccountMode] = useState<'warp' | 'zero-trust'>('warp');
+  const [ztJwt, setZtJwt] = useState('');
   const [proxyInput, setProxyInput] = useState('');
   const [proto, setProto] = useState<'auto' | 'masque' | 'awg' | 'wg'>('masque');
   const [sample, setSample] = useState('5');
@@ -277,6 +280,26 @@ export default function App() {
     }
   };
 
+  const handleRegisterZeroTrust = async () => {
+    setError(null);
+    setBusy('zt-register');
+    setProgress({ current: 45, total: 100, label: '正在注册 Zero Trust 设备...' });
+    setActiveTab('logs');
+    try {
+      const s = await invoke<AppStatus>('register_zero_trust', {
+        jwt: ztJwt.trim(),
+        proxy: proxyInput.trim() || null,
+      });
+      setStatus(s);
+      setZtJwt('');
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+      setProgress(null);
+    }
+  };
+
   const handleScan = async () => {
     setError(null);
     setBusy('scan');
@@ -298,6 +321,7 @@ export default function App() {
         proto,
         sample: Math.max(1, Math.min(50, Number(sample) || 5)),
         maxNodes: Math.max(1, Math.min(16, Number(maxNodes) || 8)),
+        useZeroTrust: accountMode === 'zero-trust',
       });
       setScanResult(res);
       setActiveTab('nodes');
@@ -361,9 +385,10 @@ export default function App() {
                 variant={status?.warpscoutReady ? 'success' : 'neutral'}
               />
               <Badge
-                label={status?.accountReady ? '账号已就绪' : '未注册账号'}
+                label={status?.accountReady ? 'WARP 就绪' : '未注册 WARP'}
                 variant={status?.accountReady ? 'success' : 'warning'}
               />
+              {status?.zeroTrustReady && <Badge label="Zero Trust 就绪" variant="blue" />}
               <Button
                 label={theme === 'dark' ? '浅色' : '深色'}
                 variant="secondary"
@@ -432,22 +457,49 @@ export default function App() {
         <div className="warp-card">
           <Stack direction="vertical" gap={3}>
             <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={2}>
-              <Stack direction="horizontal" align="center" gap={2} wrap="wrap">
-                <Text size="sm" color="secondary">
-                  扫描协议
-                </Text>
-                <div className="warp-segmented">
-                  {PROTO_OPTIONS.map((opt) => (
+              <Stack direction="horizontal" align="center" gap={3} wrap="wrap">
+                <Stack direction="horizontal" align="center" gap={2}>
+                  <Text size="sm" color="secondary">
+                    账号模式
+                  </Text>
+                  <div className="warp-segmented">
                     <button
-                      key={opt.value}
                       type="button"
-                      className={`warp-seg-btn ${proto === opt.value ? 'active' : ''}`}
-                      onClick={() => setProto(opt.value)}
+                      className={`warp-seg-btn ${accountMode === 'warp' ? 'active' : ''}`}
+                      onClick={() => setAccountMode('warp')}
                     >
-                      {opt.label}
+                      普通 WARP
                     </button>
-                  ))}
-                </div>
+                    <button
+                      type="button"
+                      className={`warp-seg-btn ${accountMode === 'zero-trust' ? 'active' : ''}`}
+                      onClick={() => {
+                        setAccountMode('zero-trust');
+                        if (proto === 'masque') setProto('awg');
+                      }}
+                    >
+                      Zero Trust
+                    </button>
+                  </div>
+                </Stack>
+
+                <Stack direction="horizontal" align="center" gap={2}>
+                  <Text size="sm" color="secondary">
+                    扫描协议
+                  </Text>
+                  <div className="warp-segmented">
+                    {PROTO_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`warp-seg-btn ${proto === opt.value ? 'active' : ''}`}
+                        onClick={() => setProto(opt.value)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </Stack>
               </Stack>
 
               <Stack direction="horizontal" gap={2} align="center">
@@ -512,6 +564,26 @@ export default function App() {
                 <TextInput label="导出节点数" value={maxNodes} onChange={setMaxNodes} placeholder="8" />
               </div>
             </Stack>
+
+            {accountMode === 'zero-trust' && (
+              <Stack direction="horizontal" gap={2} wrap="wrap" align="end">
+                <div style={{ flex: '1 1 360px' }}>
+                  <TextInput
+                    label="Zero Trust JWT Token（访问 https://<团队名>.cloudflareaccess.com/warp 登录后复制）"
+                    value={ztJwt}
+                    onChange={setZtJwt}
+                    placeholder="eyJhbGciOiJSUzI1NiIs..."
+                  />
+                </div>
+                <Button
+                  label={busy === 'zt-register' ? '注册中...' : status?.zeroTrustReady ? '重新绑定 Zero Trust' : '注册 Zero Trust 设备'}
+                  variant="secondary"
+                  isLoading={busy === 'zt-register'}
+                  isDisabled={busy !== null || !isTauri || !ztJwt.trim()}
+                  onClick={handleRegisterZeroTrust}
+                />
+              </Stack>
+            )}
           </Stack>
         </div>
 
