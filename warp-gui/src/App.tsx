@@ -175,6 +175,7 @@ export default function App() {
   const [ztTeam, setZtTeam] = useState('');
   const [ztJwt, setZtJwt] = useState('');
   const [showZtForm, setShowZtForm] = useState(false);
+  const [showManualToken, setShowManualToken] = useState(false);
   const [proxyInput, setProxyInput] = useState('');
   const [proto, setProto] = useState<'auto' | 'masque' | 'awg' | 'wg'>('masque');
   const [sample, setSample] = useState('5');
@@ -226,11 +227,26 @@ export default function App() {
       appendLog('[Browser Preview] 非 Tauri 环境，仅预览界面。');
       return;
     }
-    const unlistenPromise = listen<string>('warp-log', (event) => {
+    const unlistenLog = listen<string>('warp-log', (event) => {
       appendLog(event.payload);
     });
+    const unlistenZtDone = listen<AppStatus>('zt-login-done', (event) => {
+      setStatus(event.payload);
+      setShowZtForm(false);
+      setShowManualToken(false);
+      setBusy(null);
+      setProgress(null);
+      setError(null);
+    });
+    const unlistenZtErr = listen<string>('zt-login-error', (event) => {
+      setError(event.payload);
+      setBusy(null);
+      setProgress(null);
+    });
     return () => {
-      unlistenPromise.then((fn) => fn());
+      unlistenLog.then((fn) => fn());
+      unlistenZtDone.then((fn) => fn());
+      unlistenZtErr.then((fn) => fn());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -584,43 +600,56 @@ export default function App() {
                   ) : (
                     <Stack direction="vertical" gap={2}>
                       <Stack direction="horizontal" gap={2} wrap="wrap" align="end">
-                        <div style={{ width: 200 }}>
+                        <div style={{ flex: '1 1 240px', maxWidth: 320 }}>
                           <TextInput
-                            label="1. 输入团队名"
+                            label="Zero Trust 团队名（仅需输入团队名，登录完自动绑定）"
                             value={ztTeam}
                             onChange={setZtTeam}
                             placeholder="例如 myteam"
                           />
                         </div>
                         <Button
-                          label="打开登录页"
-                          variant="secondary"
-                          isDisabled={!isTauri || !ztTeam.trim()}
-                          onClick={() =>
-                            invoke('open_url', {
-                              url: `https://${ztTeam.trim()}.cloudflareaccess.com/warp`,
-                            }).catch((e) => setError(String(e)))
-                          }
-                        />
-                        <div style={{ flex: '1 1 280px' }}>
-                          <TextInput
-                            label="2. 粘贴 Token（支持直接粘贴整行源码，自动提取）"
-                            value={ztJwt}
-                            onChange={setZtJwt}
-                            placeholder="eyJ... 或包含 token=... 的整行文本"
-                          />
-                        </div>
-                        <Button
-                          label={busy === 'zt-register' ? '绑定中...' : '绑定设备'}
+                          label="一键登录绑定"
                           variant="primary"
-                          isLoading={busy === 'zt-register'}
-                          isDisabled={busy !== null || !isTauri || !ztJwt.trim()}
-                          onClick={handleRegisterZeroTrust}
+                          isDisabled={busy !== null || !isTauri || !ztTeam.trim()}
+                          onClick={() => {
+                            setError(null);
+                            invoke('login_zero_trust_window', {
+                              team: ztTeam.trim(),
+                              proxy: proxyInput.trim() || null,
+                            }).catch((e) => setError(String(e)));
+                          }}
+                        />
+                        <Button
+                          label={showManualToken ? '隐藏手动粘贴' : '手动粘贴 Token'}
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setShowManualToken((v) => !v)}
                         />
                         {status?.zeroTrustReady && (
                           <Button label="取消" variant="ghost" size="sm" onClick={() => setShowZtForm(false)} />
                         )}
                       </Stack>
+
+                      {showManualToken && (
+                        <Stack direction="horizontal" gap={2} wrap="wrap" align="end">
+                          <div style={{ flex: '1 1 320px' }}>
+                            <TextInput
+                              label="手动粘贴 Token（支持包含 token=... 的整行文本）"
+                              value={ztJwt}
+                              onChange={setZtJwt}
+                              placeholder="eyJ..."
+                            />
+                          </div>
+                          <Button
+                            label={busy === 'zt-register' ? '绑定中...' : '绑定设备'}
+                            variant="secondary"
+                            isLoading={busy === 'zt-register'}
+                            isDisabled={busy !== null || !isTauri || !ztJwt.trim()}
+                            onClick={handleRegisterZeroTrust}
+                          />
+                        </Stack>
+                      )}
                     </Stack>
                   )}
                 </div>

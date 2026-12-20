@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 #[cfg(windows)]
@@ -949,6 +949,75 @@ fn scan_endpoints_blocking(
 }
 
 #[tauri::command]
+async fn login_zero_trust_window(
+    app: AppHandle,
+    team: String,
+    proxy: Option<String>,
+) -> Result<(), String> {
+    let team = team.trim().to_string();
+    if team.is_empty() {
+        return Err("请填写 Zero Trust 团队名".to_string());
+    }
+
+    let login_url_str = format!("https://{team}.cloudflareaccess.com/warp");
+    let login_url = url::Url::parse(&login_url_str)
+        .map_err(|e| format!("无效的团队名或网址: {e}"))?;
+
+    if let Some(existing) = app.get_webview_window("zt-login") {
+        let _ = existing.close();
+    }
+
+    emit_log(&app, format!("正在打开 Zero Trust 登录窗口: {login_url_str}"));
+
+    let app_for_nav = app.clone();
+    let proxy_for_nav = proxy.clone();
+    let handled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let handled_nav = handled.clone();
+
+    WebviewWindowBuilder::new(&app, "zt-login", WebviewUrl::External(login_url))
+        .title("Cloudflare Zero Trust 登录")
+        .inner_size(520.0, 680.0)
+        .center()
+        .on_navigation(move |nav_url| {
+            let s = nav_url.as_str();
+            if s.contains("token=") {
+                if !handled_nav.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    let jwt = extract_jwt(s);
+                    let app_bg = app_for_nav.clone();
+                    let proxy_bg = proxy_for_nav.clone();
+                    if let Some(w) = app_for_nav.get_webview_window("zt-login") {
+                        let _ = w.close();
+                    }
+                    tauri::async_runtime::spawn(async move {
+                        let res = tauri::async_runtime::spawn_blocking(move || {
+                            register_zero_trust_blocking(app_bg.clone(), jwt, proxy_bg)
+                        })
+                        .await;
+                        match res {
+                            Ok(Ok(status)) => {
+                                let _ = app_for_nav.emit("zt-login-done", status);
+                            }
+                            Ok(Err(err)) => {
+                                let _ = app_for_nav.emit("zt-login-error", err);
+                            }
+                            Err(e) => {
+                                let _ = app_for_nav
+                                    .emit("zt-login-error", format!("Task join error: {e}"));
+                            }
+                        }
+                    });
+                }
+                return false;
+            }
+            true
+        })
+        .build()
+        .map_err(|e| format!("无法打开登录窗口: {e}"))?;
+
+    Ok(())
+}
+
+#[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     let url = url.trim();
     if !url.starts_with("https://") && !url.starts_with("http://") {
@@ -1013,6 +1082,7 @@ pub fn run() {
             prepare_warpscout,
             register_account,
             register_zero_trust,
+            login_zero_trust_window,
             scan_endpoints,
             open_data_dir,
             open_url

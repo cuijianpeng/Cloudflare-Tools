@@ -25,6 +25,7 @@ dirs = "5"
 base64 = "0.22"
 rand = "0.8"
 x25519-dalek = { version = "2", features = ["static_secrets"] }
+url = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
