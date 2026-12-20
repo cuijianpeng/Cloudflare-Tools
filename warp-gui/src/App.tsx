@@ -390,51 +390,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Vertical 3-Step Stepper */}
-        <div className="warp-stepper-v">
-          <div className={`warp-step ${step1State}`}>
-            <div className="warp-step-num">{step1Done ? '✓' : '1'}</div>
-            <div>
-              <div className="warp-step-title">准备核心引擎</div>
-              <div className="warp-step-desc">
-                {step1Done ? `warpscout ${status?.warpscoutVersion}` : '自动下载 warpscout'}
-              </div>
-            </div>
-          </div>
-
-          <div className={`warp-step ${step2State}`}>
-            <div className="warp-step-num">{step2Done ? '✓' : '2'}</div>
-            <div>
-              <div className="warp-step-title">
-                {accountMode === 'zero-trust' ? 'Zero Trust 鉴权' : 'WARP 账号注册'}
-              </div>
-              <div className="warp-step-desc">
-                {step2Done
-                  ? accountMode === 'zero-trust'
-                    ? '团队设备已绑定'
-                    : '匿名凭证已就绪'
-                  : accountMode === 'zero-trust'
-                    ? '输入团队名一键登录'
-                    : '扫描时自动注册'}
-              </div>
-            </div>
-          </div>
-
-          <div className={`warp-step ${step3State}`}>
-            <div className="warp-step-num">{step3Done ? '✓' : '3'}</div>
-            <div>
-              <div className="warp-step-title">优选节点并导出</div>
-              <div className="warp-step-desc">
-                {busy === 'scan'
-                  ? '正在测速优选...'
-                  : step3Done
-                    ? `已导出 ${scanResult?.selected.length} 个最优节点`
-                    : '点击下方按钮开始'}
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* STEP 01: Account & Protocol */}
         <div className="warp-subpanel">
           <div className="warp-section-head">
@@ -595,6 +550,51 @@ export default function App() {
       {/* Right Main Workspace */}
       <main className="warp-main">
         {error && <Banner status="error" title="操作失败" description={error} />}
+
+        {/* Horizontal 3-Step Stepper */}
+        <div className="warp-stepper-h">
+          <div className={`warp-step ${step1State}`}>
+            <div className="warp-step-num">{step1Done ? '✓' : '1'}</div>
+            <div>
+              <div className="warp-step-title">准备核心引擎</div>
+              <div className="warp-step-desc">
+                {step1Done ? `warpscout ${status?.warpscoutVersion} 已就绪` : '自动下载 warpscout'}
+              </div>
+            </div>
+          </div>
+
+          <div className={`warp-step ${step2State}`}>
+            <div className="warp-step-num">{step2Done ? '✓' : '2'}</div>
+            <div>
+              <div className="warp-step-title">
+                {accountMode === 'zero-trust' ? 'Zero Trust 鉴权' : 'WARP 账号注册'}
+              </div>
+              <div className="warp-step-desc">
+                {step2Done
+                  ? accountMode === 'zero-trust'
+                    ? '团队设备已绑定'
+                    : '匿名凭证已就绪'
+                  : accountMode === 'zero-trust'
+                    ? '输入团队名一键登录'
+                    : '扫描时自动注册'}
+              </div>
+            </div>
+          </div>
+
+          <div className={`warp-step ${step3State}`}>
+            <div className="warp-step-num">{step3Done ? '✓' : '3'}</div>
+            <div>
+              <div className="warp-step-title">优选节点并导出</div>
+              <div className="warp-step-desc">
+                {busy === 'scan'
+                  ? '正在测速优选...'
+                  : step3Done
+                    ? `已导出 ${scanResult?.selected.length} 个最优节点`
+                    : '点击左侧按钮开始'}
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* 4 KPI Cards */}
         <div className="warp-kpi-grid">

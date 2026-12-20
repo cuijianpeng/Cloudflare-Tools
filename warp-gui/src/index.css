@@ -47,7 +47,7 @@ body {
 
 .warp-shell {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: 360px minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -60,10 +60,10 @@ body {
 .warp-sidebar {
   background: var(--sidebar-bg);
   border-right: 1px solid var(--app-border);
-  padding: 18px 16px;
+  padding: 22px 20px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   box-shadow: 2px 0 16px rgba(15, 23, 42, 0.04);
   overflow-x: hidden;
 }
@@ -140,10 +140,16 @@ body {
   color: #fb923c;
 }
 
-.warp-stepper-v {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.warp-stepper-h {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 1080px) {
+  .warp-stepper-h {
+    grid-template-columns: 1fr;
+  }
 }
 
 .warp-step {
