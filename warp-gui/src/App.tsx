@@ -545,14 +545,14 @@ export default function App() {
             onChange={setProxyInput}
             placeholder="http://127.0.0.1:7897"
           />
-          <Stack direction="horizontal" gap={2}>
-            <div style={{ flex: 1 }}>
+          <div className="warp-two-col">
+            <div>
               <TextInput label="抽样 (-n)" value={sample} onChange={setSample} placeholder="5" />
             </div>
-            <div style={{ flex: 1 }}>
+            <div>
               <TextInput label="导出数量" value={maxNodes} onChange={setMaxNodes} placeholder="8" />
             </div>
-          </Stack>
+          </div>
         </div>
 
         {/* Primary CTA & Utility Actions */}

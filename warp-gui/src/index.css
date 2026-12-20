@@ -65,6 +65,22 @@ body {
   flex-direction: column;
   gap: 14px;
   box-shadow: 2px 0 16px rgba(15, 23, 42, 0.04);
+  overflow-x: hidden;
+}
+
+.warp-sidebar input {
+  min-width: 0;
+  width: 100%;
+}
+
+.warp-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.warp-two-col > * {
+  min-width: 0;
 }
 
 .warp-main {
