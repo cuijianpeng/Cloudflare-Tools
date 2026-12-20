@@ -984,6 +984,7 @@ async fn login_zero_trust_window(
                 if !handled_nav.swap(true, std::sync::atomic::Ordering::SeqCst) {
                     let jwt = extract_jwt(s);
                     let app_bg = app_for_nav.clone();
+                    let app_emit = app_for_nav.clone();
                     let proxy_bg = proxy_for_nav.clone();
                     if let Some(w) = app_for_nav.get_webview_window("zt-login") {
                         let _ = w.close();
@@ -995,13 +996,13 @@ async fn login_zero_trust_window(
                         .await;
                         match res {
                             Ok(Ok(status)) => {
-                                let _ = app_for_nav.emit("zt-login-done", status);
+                                let _ = app_emit.emit("zt-login-done", status);
                             }
                             Ok(Err(err)) => {
-                                let _ = app_for_nav.emit("zt-login-error", err);
+                                let _ = app_emit.emit("zt-login-error", err);
                             }
                             Err(e) => {
-                                let _ = app_for_nav
+                                let _ = app_emit
                                     .emit("zt-login-error", format!("Task join error: {e}"));
                             }
                         }
