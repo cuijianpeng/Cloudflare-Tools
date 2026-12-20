@@ -350,6 +350,7 @@ fn format_node_name(proto: &str, idx: usize, item: &EndpointItem) -> String {
     let tag = match proto {
         "awg" => "AWG",
         "wg" => "WG",
+        "masque" => "MASQUE",
         _ => "H2",
     };
     let colo_zh = node_to_zh(&item.node);
@@ -439,7 +440,9 @@ fn build_mihomo_yaml(
             lines.push("    type: masque".to_string());
             lines.push(format!("    server: {server}"));
             lines.push(format!("    port: {port}"));
-            lines.push("    network: h2".to_string());
+            if proto == "masque-h2" {
+                lines.push("    network: h2".to_string());
+            }
             lines.push(format!("    sni: {}", quote_yaml(sni_val)));
             lines.push(format!("    private-key: {}", quote_yaml(&private_key)));
             lines.push(format!("    public-key: {}", quote_yaml(&public_key)));
@@ -660,36 +663,36 @@ fn scan_endpoints(
         let _ = fs::remove_file(&report_file);
         let _ = fs::remove_file(&best_file);
         emit_log(&app, format!("Scanning with protocol={p}, sample={sample_str}..."));
-        run_warpscout_stream(
-            &app,
-            &exe,
-            &data_dir,
-            &[
-                "scan",
-                "-p",
-                p,
-                "-n",
-                &sample_str,
-                "-plain",
-                "-o",
-                "scan-report.txt",
-                "-conf",
-                "best-mihomo.yaml",
-                "-conf-type",
-                "mihomo",
-            ],
-        )
+        let mut args = vec![
+            "scan",
+            "-p",
+            p,
+            "-n",
+            &sample_str,
+            "-plain",
+            "-o",
+            "scan-report.txt",
+            "-conf",
+            "best-mihomo.yaml",
+            "-conf-type",
+            "mihomo",
+        ];
+        if p == "masque" || p == "masque-h2" {
+            args.push("-masque-sni");
+            args.push("www.cloudflare.com");
+        }
+        run_warpscout_stream(&app, &exe, &data_dir, &args)
     };
 
     let used_proto = if proto == "auto" {
-        let code = run_scan("masque-h2")?;
+        let code = run_scan("masque")?;
         if code == 0 && report_file.is_file() && best_file.is_file() {
-            "masque-h2".to_string()
+            "masque".to_string()
         } else {
-            emit_log(&app, "MASQUE-H2 blocked or failed; falling back to AWG...");
+            emit_log(&app, "MASQUE blocked or failed; falling back to AWG...");
             let code2 = run_scan("awg")?;
             if code2 != 0 {
-                return Err("Both MASQUE-H2 and AWG scans failed.".to_string());
+                return Err("Both MASQUE and AWG scans failed.".to_string());
             }
             "awg".to_string()
         }
