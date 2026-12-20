@@ -517,7 +517,13 @@ fn get_status() -> Result<AppStatus, String> {
 }
 
 #[tauri::command]
-fn prepare_warpscout(app: AppHandle) -> Result<AppStatus, String> {
+async fn prepare_warpscout(app: AppHandle) -> Result<AppStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || prepare_warpscout_blocking(app))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn prepare_warpscout_blocking(app: AppHandle) -> Result<AppStatus, String> {
     let data_dir = get_data_dir()?;
     let exe = warpscout_exe_path(&data_dir);
 
@@ -586,7 +592,17 @@ fn prepare_warpscout(app: AppHandle) -> Result<AppStatus, String> {
 }
 
 #[tauri::command]
-fn register_account(
+async fn register_account(
+    app: AppHandle,
+    proxy: Option<String>,
+    force_fresh: bool,
+) -> Result<AppStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || register_account_blocking(app, proxy, force_fresh))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn register_account_blocking(
     app: AppHandle,
     proxy: Option<String>,
     force_fresh: bool,
@@ -639,7 +655,18 @@ fn register_account(
 }
 
 #[tauri::command]
-fn scan_endpoints(
+async fn scan_endpoints(
+    app: AppHandle,
+    proto: String,
+    sample: u32,
+    max_nodes: usize,
+) -> Result<ScanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_endpoints_blocking(app, proto, sample, max_nodes))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn scan_endpoints_blocking(
     app: AppHandle,
     proto: String,
     sample: u32,

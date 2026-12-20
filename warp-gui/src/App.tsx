@@ -94,9 +94,74 @@ const PROTO_OPTIONS: { value: 'auto' | 'masque' | 'awg' | 'wg'; label: string }[
 
 function pingVariant(pingMs: number | null): 'success' | 'warning' | 'error' | 'neutral' {
   if (pingMs === null) return 'neutral';
-  if (pingMs < 200) return 'success';
-  if (pingMs <= 300) return 'warning';
+  if (pingMs < 150) return 'success';
+  if (pingMs <= 260) return 'warning';
   return 'error';
+}
+
+function pingColor(pingMs: number | null): string {
+  if (pingMs === null) return '#94a3b8';
+  if (pingMs < 150) return '#10b981';
+  if (pingMs <= 260) return '#f59e0b';
+  return '#ef4444';
+}
+
+function pingBarWidth(pingMs: number | null): string {
+  if (pingMs === null) return '15%';
+  const pct = Math.max(12, Math.min(100, Math.round(100 - (pingMs / 350) * 80)));
+  return `${pct}%`;
+}
+
+function IconRadar() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M19.07 4.93A10 10 0 0 0 6.99 3.34" />
+      <path d="M4 6h.01" />
+      <path d="M2.29 9.62A10 10 0 1 0 21.31 8.35" />
+      <path d="M16.24 7.76A6 6 0 1 0 8.23 16.67" />
+      <path d="M12 18h.01" />
+      <path d="M17.99 11.66A6 6 0 0 1 15.77 16.67" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="m13.41 10.59 5.66-5.66" />
+    </svg>
+  );
+}
+
+function IconBolt() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </svg>
+  );
+}
+
+function IconGlobe() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+      <path d="M2 12h20" />
+    </svg>
+  );
+}
+
+function IconShield() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+    </svg>
+  );
+}
+
+function IconServer() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
+      <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+      <line x1="6" x2="6.01" y1="6" y2="6" />
+      <line x1="6" x2="6.01" y1="18" y2="18" />
+    </svg>
+  );
 }
 
 export default function App() {
@@ -110,6 +175,7 @@ export default function App() {
   const [sample, setSample] = useState('5');
   const [maxNodes, setMaxNodes] = useState('8');
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ current: number; total: number; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
@@ -122,6 +188,18 @@ export default function App() {
 
   const appendLog = (line: string) => {
     setLogs((prev) => [...prev.slice(-400), line]);
+    const match = line.match(/^\s*(\d+)\/(\d+)\s*$/);
+    if (match) {
+      setProgress({
+        current: Number(match[1]),
+        total: Number(match[2]),
+        label: `正在测速节点 ${match[1]} / ${match[2]}`,
+      });
+    } else if (line.includes('Phase 1:')) {
+      setProgress({ current: 10, total: 100, label: '阶段 1：探测可用端口...' });
+    } else if (line.includes('Phase 2:')) {
+      setProgress((prev) => prev ?? { current: 20, total: 100, label: '阶段 2：验证真实隧道连通性...' });
+    }
   };
 
   const refreshStatus = async () => {
@@ -167,6 +245,7 @@ export default function App() {
   const handlePrepare = async () => {
     setError(null);
     setBusy('prepare');
+    setProgress({ current: 30, total: 100, label: '正在下载 warpscout...' });
     setActiveTab('logs');
     try {
       const s = await invoke<AppStatus>('prepare_warpscout');
@@ -175,12 +254,14 @@ export default function App() {
       setError(String(e));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
   const handleRegister = async (forceFresh = false) => {
     setError(null);
     setBusy('register');
+    setProgress({ current: 40, total: 100, label: '正在注册 WARP 账号...' });
     setActiveTab('logs');
     try {
       const s = await invoke<AppStatus>('register_account', {
@@ -192,12 +273,14 @@ export default function App() {
       setError(String(e));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
   const handleScan = async () => {
     setError(null);
     setBusy('scan');
+    setProgress({ current: 5, total: 100, label: '初始化扫描任务...' });
     setActiveTab('logs');
     try {
       if (!status?.warpscoutReady) {
@@ -222,6 +305,7 @@ export default function App() {
       setError(String(e));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -234,25 +318,30 @@ export default function App() {
     }
   };
 
+  const bestEndpoint = scanResult?.selected[0] ?? null;
+  const progressPct =
+    progress && progress.total > 0 ? Math.max(6, Math.min(100, Math.round((progress.current / progress.total) * 100))) : 0;
+
   return (
     <main style={{ maxWidth: 980, margin: '0 auto', padding: '18px 22px' }}>
       <Stack direction="vertical" gap={3}>
-        {/* Top Header */}
-        <div className="warp-card" style={{ padding: '14px 18px' }}>
+        {/* Hero Header */}
+        <div className="warp-hero">
           <Stack direction="horizontal" align="center" justify="between" wrap="wrap" gap={3}>
             <Stack direction="horizontal" align="center" gap={3}>
               <div
                 style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 10,
-                  background: 'linear-gradient(135deg, #f38020, #f6821f)',
+                  width: 42,
+                  height: 42,
+                  borderRadius: 12,
+                  background: 'linear-gradient(135deg, #f38020, #f97316)',
                   color: '#fff',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontWeight: 800,
-                  fontSize: 18,
+                  fontSize: 20,
+                  boxShadow: '0 4px 12px rgba(243, 128, 32, 0.35)',
                   flexShrink: 0,
                 }}
               >
@@ -261,7 +350,7 @@ export default function App() {
               <Stack direction="vertical" gap={0}>
                 <Heading level={3}>Cloudflare WARP 节点优选</Heading>
                 <Text size="sm" color="secondary">
-                  {status ? `${status.os} / ${status.arch}` : '跨平台桌面端'} · 自动生成 Mihomo / Clash 配置
+                  {status ? `${status.os} / ${status.arch}` : '跨平台桌面端'} · MASQUE / AWG 实时优选与 Mihomo 配置生成
                 </Text>
               </Stack>
             </Stack>
@@ -276,20 +365,65 @@ export default function App() {
                 variant={status?.accountReady ? 'success' : 'warning'}
               />
               <Button
-                label={theme === 'dark' ? '浅色模式' : '深色模式'}
-                variant="ghost"
+                label={theme === 'dark' ? '浅色' : '深色'}
+                variant="secondary"
                 size="sm"
                 onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
               />
               <Button
                 label="打开目录"
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 isDisabled={!isTauri}
                 onClick={handleOpenDir}
               />
             </Stack>
           </Stack>
+        </div>
+
+        {/* 4 KPI Cards */}
+        <div className="warp-kpi-grid">
+          <div className="warp-kpi-card">
+            <div className="warp-kpi-label">
+              <IconBolt />
+              <span>最低延迟</span>
+            </div>
+            <div className="warp-kpi-value" style={{ color: bestEndpoint ? pingColor(bestEndpoint.pingMs) : 'var(--app-muted)' }}>
+              {bestEndpoint ? bestEndpoint.pingText : '--'}
+            </div>
+          </div>
+
+          <div className="warp-kpi-card">
+            <div className="warp-kpi-label">
+              <IconServer />
+              <span>可用节点</span>
+            </div>
+            <div className="warp-kpi-value" style={{ color: scanResult ? 'var(--accent-blue)' : 'var(--app-muted)' }}>
+              {scanResult ? `${scanResult.selected.length} / ${scanResult.totalWorking}` : '--'}
+            </div>
+          </div>
+
+          <div className="warp-kpi-card">
+            <div className="warp-kpi-label">
+              <IconShield />
+              <span>当前协议</span>
+            </div>
+            <div className="warp-kpi-value" style={{ color: 'var(--accent-orange)' }}>
+              {(scanResult?.protocol ?? proto).toUpperCase()}
+            </div>
+          </div>
+
+          <div className="warp-kpi-card">
+            <div className="warp-kpi-label">
+              <IconGlobe />
+              <span>最优机房 / 识别</span>
+            </div>
+            <div className="warp-kpi-value" style={{ fontSize: 16, paddingTop: 4 }}>
+              {bestEndpoint
+                ? `${NODE_ZH[bestEndpoint.node] ?? bestEndpoint.node} · ${COUNTRY_ZH[bestEndpoint.seenAs] ?? bestEndpoint.seenAs}`
+                : '--'}
+            </div>
+          </div>
         </div>
 
         {error && <Banner status="error" title="操作失败" description={error} />}
@@ -316,14 +450,16 @@ export default function App() {
                 </div>
               </Stack>
 
-              <Stack direction="horizontal" gap={2}>
-                <Button
-                  label={busy === 'scan' ? '扫描中...' : '一键扫描并生成'}
-                  variant="primary"
-                  isLoading={busy === 'scan'}
-                  isDisabled={busy !== null || !isTauri}
+              <Stack direction="horizontal" gap={2} align="center">
+                <button
+                  type="button"
+                  className="warp-primary-btn"
+                  disabled={busy !== null || !isTauri}
                   onClick={handleScan}
-                />
+                >
+                  <IconRadar />
+                  <span>{busy === 'scan' ? '扫描中...' : '一键扫描并生成'}</span>
+                </button>
                 <Button
                   label={busy === 'register' ? '注册中...' : '重置账号'}
                   variant="secondary"
@@ -342,6 +478,23 @@ export default function App() {
                 )}
               </Stack>
             </Stack>
+
+            {progress && (
+              <Stack direction="vertical" gap={1}>
+                <Stack direction="horizontal" justify="between" align="center">
+                  <Stack direction="horizontal" gap={2} align="center">
+                    <span className="warp-pulse-dot" />
+                    <Text size="sm">{progress.label}</Text>
+                  </Stack>
+                  <Text size="sm" color="secondary">
+                    {progressPct}%
+                  </Text>
+                </Stack>
+                <div className="warp-progress-wrap">
+                  <div className="warp-progress-bar" style={{ width: `${progressPct}%` }} />
+                </div>
+              </Stack>
+            )}
 
             <Stack direction="horizontal" gap={3} wrap="wrap" align="end">
               <div style={{ flex: '2 1 280px' }}>
@@ -439,11 +592,22 @@ export default function App() {
                         {scanResult.selected.map((item, idx) => (
                           <tr key={item.endpoint}>
                             <td>{idx + 1}</td>
-                            <td style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 500 }}>
+                            <td style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 600 }}>
                               {item.endpoint}
                             </td>
                             <td>
-                              <Badge label={item.pingText} variant={pingVariant(item.pingMs)} />
+                              <div className="warp-ping-cell">
+                                <Badge label={item.pingText} variant={pingVariant(item.pingMs)} />
+                                <div className="warp-ping-bar-bg">
+                                  <div
+                                    className="warp-ping-bar-fill"
+                                    style={{
+                                      width: pingBarWidth(item.pingMs),
+                                      background: pingColor(item.pingMs),
+                                    }}
+                                  />
+                                </div>
+                              </div>
                             </td>
                             <td>
                               {NODE_ZH[item.node] ? `${NODE_ZH[item.node]} (${item.node})` : `${item.node} ${item.location}`}
