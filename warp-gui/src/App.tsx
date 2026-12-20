@@ -363,23 +363,24 @@ export default function App() {
         <div className="warp-brand">
           <div
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 11,
+              width: 44,
+              height: 44,
+              borderRadius: 12,
               background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               boxShadow: '0 4px 10px rgba(15, 23, 42, 0.25)',
               flexShrink: 0,
+              overflow: 'hidden',
             }}
           >
-            <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
-              <circle cx="32" cy="32" r="24" stroke="#f97316" strokeOpacity="0.35" strokeWidth="2.5" />
-              <circle cx="32" cy="32" r="17" stroke="#f97316" strokeOpacity="0.65" strokeWidth="2.5" />
-              <circle cx="32" cy="32" r="11" fill="#f97316" />
-              <polygon points="34,23 26,33 32,33 30,41 38,31 32,31" fill="#ffffff" />
-              <circle cx="47" cy="16" r="2.8" fill="#ffffff" />
+            <svg width="42" height="42" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="27" stroke="#f97316" strokeOpacity="0.4" strokeWidth="2.6" />
+              <circle cx="32" cy="32" r="20" stroke="#f97316" strokeOpacity="0.7" strokeWidth="2.8" />
+              <circle cx="32" cy="32" r="14.5" fill="#f97316" />
+              <polygon points="35,19 24,34 32,34 29,45 40,30 32,30" fill="#ffffff" />
+              <circle cx="50" cy="13" r="3.4" fill="#ffffff" />
             </svg>
           </div>
           <div style={{ minWidth: 0 }}>
