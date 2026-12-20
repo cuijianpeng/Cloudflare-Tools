@@ -263,22 +263,6 @@ export default function App() {
     setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
   };
 
-  const handlePrepare = async () => {
-    setError(null);
-    setBusy('prepare');
-    setProgress({ current: 30, total: 100, label: '正在下载 warpscout...' });
-    setActiveTab('logs');
-    try {
-      const s = await invoke<AppStatus>('prepare_warpscout');
-      setStatus(s);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-      setProgress(null);
-    }
-  };
-
   const handleRegister = async (forceFresh = false) => {
     setError(null);
     setBusy('register');
@@ -373,76 +357,47 @@ export default function App() {
   const step3State = step3Done ? 'done' : step1Done && step2Done ? 'active' : 'pending';
 
   return (
-    <main style={{ maxWidth: 980, margin: '0 auto', padding: '18px 22px' }}>
-      <Stack direction="vertical" gap={3}>
-        {/* Hero Header */}
-        <div className="warp-hero">
-          <Stack direction="horizontal" align="center" justify="between" wrap="wrap" gap={3}>
-            <Stack direction="horizontal" align="center" gap={3}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.28)',
-                  flexShrink: 0,
-                }}
-              >
-                <svg width="32" height="32" viewBox="0 0 64 64" fill="none">
-                  <circle cx="32" cy="32" r="24" stroke="#f97316" strokeOpacity="0.35" strokeWidth="2.5" />
-                  <circle cx="32" cy="32" r="17" stroke="#f97316" strokeOpacity="0.65" strokeWidth="2.5" />
-                  <circle cx="32" cy="32" r="11" fill="#f97316" />
-                  <polygon points="34,23 26,33 32,33 30,41 38,31 32,31" fill="#ffffff" />
-                  <circle cx="47" cy="16" r="2.8" fill="#ffffff" />
-                </svg>
-              </div>
-              <Stack direction="vertical" gap={0}>
-                <Heading level={3}>Cloudflare WARP 节点优选</Heading>
-                <Text size="sm" color="secondary">
-                  {status ? `${status.os} / ${status.arch}` : '跨平台桌面端'} · MASQUE / AWG 实时优选与 Mihomo 配置生成
-                </Text>
-              </Stack>
-            </Stack>
-
-            <Stack direction="horizontal" gap={2} align="center" wrap="wrap">
-              <Badge
-                label={status?.warpscoutReady ? `warpscout ${status.warpscoutVersion}` : '工具未就绪'}
-                variant={status?.warpscoutReady ? 'success' : 'neutral'}
-              />
-              <Badge
-                label={status?.accountReady ? 'WARP 就绪' : '未注册 WARP'}
-                variant={status?.accountReady ? 'success' : 'warning'}
-              />
-              {status?.zeroTrustReady && <Badge label="Zero Trust 就绪" variant="blue" />}
-              <Button
-                label={theme === 'dark' ? '浅色' : '深色'}
-                variant="secondary"
-                size="sm"
-                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              />
-              <Button
-                label="打开目录"
-                variant="secondary"
-                size="sm"
-                isDisabled={!isTauri}
-                onClick={handleOpenDir}
-              />
-            </Stack>
-          </Stack>
+    <div className="warp-shell">
+      {/* Left Sidebar: Brand + Stepper + Controls */}
+      <aside className="warp-sidebar">
+        <div className="warp-brand">
+          <div
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 11,
+              background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 10px rgba(15, 23, 42, 0.25)',
+              flexShrink: 0,
+            }}
+          >
+            <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="24" stroke="#f97316" strokeOpacity="0.35" strokeWidth="2.5" />
+              <circle cx="32" cy="32" r="17" stroke="#f97316" strokeOpacity="0.65" strokeWidth="2.5" />
+              <circle cx="32" cy="32" r="11" fill="#f97316" />
+              <polygon points="34,23 26,33 32,33 30,41 38,31 32,31" fill="#ffffff" />
+              <circle cx="47" cy="16" r="2.8" fill="#ffffff" />
+            </svg>
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <Heading level={4}>WARP 节点优选</Heading>
+            <Text size="sm" color="secondary">
+              {status ? `${status.os} / ${status.arch}` : '跨平台桌面端'}
+            </Text>
+          </div>
         </div>
 
-        {/* 3-Step Workflow Stepper */}
-        <div className="warp-stepper">
+        {/* Vertical 3-Step Stepper */}
+        <div className="warp-stepper-v">
           <div className={`warp-step ${step1State}`}>
             <div className="warp-step-num">{step1Done ? '✓' : '1'}</div>
             <div>
               <div className="warp-step-title">准备核心引擎</div>
               <div className="warp-step-desc">
-                {step1Done ? `warpscout ${status?.warpscoutVersion} 已就绪` : '自动下载对应平台 warpscout'}
+                {step1Done ? `warpscout ${status?.warpscoutVersion}` : '自动下载 warpscout'}
               </div>
             </div>
           </div>
@@ -456,11 +411,11 @@ export default function App() {
               <div className="warp-step-desc">
                 {step2Done
                   ? accountMode === 'zero-trust'
-                    ? '团队设备密钥已绑定'
-                    : '匿名 WARP 凭证已就绪'
+                    ? '团队设备已绑定'
+                    : '匿名凭证已就绪'
                   : accountMode === 'zero-trust'
-                    ? '粘贴 JWT Token 绑定团队'
-                    : '扫描时自动通过代理注册'}
+                    ? '输入团队名一键登录'
+                    : '扫描时自动注册'}
               </div>
             </div>
           </div>
@@ -471,14 +426,175 @@ export default function App() {
               <div className="warp-step-title">优选节点并导出</div>
               <div className="warp-step-desc">
                 {busy === 'scan'
-                  ? '正在测速优选节点...'
+                  ? '正在测速优选...'
                   : step3Done
-                    ? `已生成 ${scanResult?.selected.length} 个最优节点`
-                    : '点击一键扫描生成 Mihomo 配置'}
+                    ? `已导出 ${scanResult?.selected.length} 个最优节点`
+                    : '点击下方按钮开始'}
               </div>
             </div>
           </div>
         </div>
+
+        {/* STEP 01: Account & Protocol */}
+        <div className="warp-subpanel">
+          <div className="warp-section-head">
+            <Text size="sm">账号与协议</Text>
+            <span className="warp-section-tag">STEP 01</span>
+          </div>
+
+          <div className="warp-segmented full">
+            <button
+              type="button"
+              className={`warp-seg-btn ${accountMode === 'warp' ? 'active' : ''}`}
+              onClick={() => setAccountMode('warp')}
+            >
+              普通 WARP
+            </button>
+            <button
+              type="button"
+              className={`warp-seg-btn ${accountMode === 'zero-trust' ? 'active' : ''}`}
+              onClick={() => setAccountMode('zero-trust')}
+            >
+              Zero Trust
+            </button>
+          </div>
+
+          <div className="warp-segmented full">
+            {PROTO_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                className={`warp-seg-btn ${proto === opt.value ? 'active' : ''}`}
+                onClick={() => setProto(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {accountMode === 'zero-trust' && (
+            status?.zeroTrustReady && !showZtForm ? (
+              <Stack direction="horizontal" justify="between" align="center" gap={2}>
+                <Badge label="Zero Trust 已绑定" variant="success" />
+                <Button label="重新绑定" variant="ghost" size="sm" onClick={() => setShowZtForm(true)} />
+              </Stack>
+            ) : (
+              <Stack direction="vertical" gap={2}>
+                <TextInput
+                  label="团队名（登录后自动绑定）"
+                  value={ztTeam}
+                  onChange={setZtTeam}
+                  placeholder="例如 myteam"
+                />
+                <Stack direction="horizontal" gap={2} wrap="wrap">
+                  <Button
+                    label="一键登录绑定"
+                    variant="secondary"
+                    size="sm"
+                    isDisabled={busy !== null || !isTauri || !ztTeam.trim()}
+                    onClick={() => {
+                      setError(null);
+                      invoke('login_zero_trust_window', {
+                        team: ztTeam.trim(),
+                        proxy: proxyInput.trim() || null,
+                      }).catch((e) => setError(String(e)));
+                    }}
+                  />
+                  <Button
+                    label={showManualToken ? '收起' : '手动 Token'}
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowManualToken((v) => !v)}
+                  />
+                  {status?.zeroTrustReady && (
+                    <Button label="取消" variant="ghost" size="sm" onClick={() => setShowZtForm(false)} />
+                  )}
+                </Stack>
+                {showManualToken && (
+                  <Stack direction="vertical" gap={2}>
+                    <TextInput
+                      label="粘贴 Token"
+                      value={ztJwt}
+                      onChange={setZtJwt}
+                      placeholder="eyJ... 或整行 token=..."
+                    />
+                    <Button
+                      label={busy === 'zt-register' ? '绑定中...' : '确认绑定'}
+                      variant="secondary"
+                      size="sm"
+                      isLoading={busy === 'zt-register'}
+                      isDisabled={busy !== null || !isTauri || !ztJwt.trim()}
+                      onClick={handleRegisterZeroTrust}
+                    />
+                  </Stack>
+                )}
+              </Stack>
+            )
+          )}
+        </div>
+
+        {/* STEP 02: Parameters */}
+        <div className="warp-subpanel">
+          <div className="warp-section-head">
+            <Text size="sm">扫描参数</Text>
+            <span className="warp-section-tag">STEP 02</span>
+          </div>
+          <TextInput
+            label="注册代理（留空自动读取）"
+            value={proxyInput}
+            onChange={setProxyInput}
+            placeholder="http://127.0.0.1:7897"
+          />
+          <Stack direction="horizontal" gap={2}>
+            <div style={{ flex: 1 }}>
+              <TextInput label="抽样 (-n)" value={sample} onChange={setSample} placeholder="5" />
+            </div>
+            <div style={{ flex: 1 }}>
+              <TextInput label="导出数量" value={maxNodes} onChange={setMaxNodes} placeholder="8" />
+            </div>
+          </Stack>
+        </div>
+
+        {/* Primary CTA & Utility Actions */}
+        <Stack direction="vertical" gap={2} style={{ marginTop: 'auto' }}>
+          <button
+            type="button"
+            className="warp-primary-btn"
+            disabled={busy !== null || !isTauri}
+            onClick={handleScan}
+          >
+            <IconRadar />
+            <span>{busy === 'scan' ? '正在优选扫描...' : '一键扫描并生成配置'}</span>
+          </button>
+
+          <Stack direction="horizontal" justify="between" gap={1}>
+            <Button
+              label={theme === 'dark' ? '浅色' : '深色'}
+              variant="ghost"
+              size="sm"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            />
+            <Button
+              label="打开目录"
+              variant="ghost"
+              size="sm"
+              isDisabled={!isTauri}
+              onClick={handleOpenDir}
+            />
+            <Button
+              label={busy === 'register' ? '重置中...' : '重置 WARP'}
+              variant="ghost"
+              size="sm"
+              isDisabled={busy !== null || !isTauri}
+              onClick={() => handleRegister(true)}
+            />
+          </Stack>
+        </Stack>
+      </aside>
+
+      {/* Right Main Workspace */}
+      <main className="warp-main">
+        {error && <Banner status="error" title="操作失败" description={error} />}
 
         {/* 4 KPI Cards */}
         <div className="warp-kpi-grid">
@@ -525,209 +641,28 @@ export default function App() {
           </div>
         </div>
 
-        {error && <Banner status="error" title="操作失败" description={error} />}
-
-        {/* Control Panel */}
-        <div className="warp-card">
-          <Stack direction="vertical" gap={3}>
-            {/* Subpanel 01: Account & Protocol */}
-            <div className="warp-subpanel">
-              <div className="warp-section-head">
-                <span className="warp-section-tag">STEP 01</span>
-                <Text size="sm">选择账号模式与隧道协议</Text>
-              </div>
-              <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={3}>
-                <Stack direction="horizontal" align="center" gap={3} wrap="wrap">
-                  <Stack direction="horizontal" align="center" gap={2}>
-                    <Text size="sm" color="secondary">
-                      账号
-                    </Text>
-                    <div className="warp-segmented">
-                      <button
-                        type="button"
-                        className={`warp-seg-btn ${accountMode === 'warp' ? 'active' : ''}`}
-                        onClick={() => setAccountMode('warp')}
-                      >
-                        普通 WARP
-                      </button>
-                      <button
-                        type="button"
-                        className={`warp-seg-btn ${accountMode === 'zero-trust' ? 'active' : ''}`}
-                        onClick={() => setAccountMode('zero-trust')}
-                      >
-                        Zero Trust
-                      </button>
-                    </div>
-                  </Stack>
-
-                  <Stack direction="horizontal" align="center" gap={2}>
-                    <Text size="sm" color="secondary">
-                      协议
-                    </Text>
-                    <div className="warp-segmented">
-                      {PROTO_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          className={`warp-seg-btn ${proto === opt.value ? 'active' : ''}`}
-                          onClick={() => setProto(opt.value)}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </Stack>
-                </Stack>
-              </Stack>
-
-              {accountMode === 'zero-trust' && (
-                <div style={{ marginTop: 12 }}>
-                  {status?.zeroTrustReady && !showZtForm ? (
-                    <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={2}>
-                      <Stack direction="horizontal" gap={2} align="center">
-                        <Badge label="已绑定 Zero Trust 团队设备" variant="success" />
-                        <Text size="sm" color="secondary">
-                          密钥已保存在本地，直接点击下方扫描即可
-                        </Text>
-                      </Stack>
-                      <Button
-                        label="更换 / 重新绑定"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setShowZtForm(true)}
-                      />
-                    </Stack>
-                  ) : (
-                    <Stack direction="vertical" gap={2}>
-                      <Stack direction="horizontal" gap={2} wrap="wrap" align="end">
-                        <div style={{ flex: '1 1 240px', maxWidth: 320 }}>
-                          <TextInput
-                            label="Zero Trust 团队名（仅需输入团队名，登录完自动绑定）"
-                            value={ztTeam}
-                            onChange={setZtTeam}
-                            placeholder="例如 myteam"
-                          />
-                        </div>
-                        <Button
-                          label="一键登录绑定"
-                          variant="primary"
-                          isDisabled={busy !== null || !isTauri || !ztTeam.trim()}
-                          onClick={() => {
-                            setError(null);
-                            invoke('login_zero_trust_window', {
-                              team: ztTeam.trim(),
-                              proxy: proxyInput.trim() || null,
-                            }).catch((e) => setError(String(e)));
-                          }}
-                        />
-                        <Button
-                          label={showManualToken ? '隐藏手动粘贴' : '手动粘贴 Token'}
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setShowManualToken((v) => !v)}
-                        />
-                        {status?.zeroTrustReady && (
-                          <Button label="取消" variant="ghost" size="sm" onClick={() => setShowZtForm(false)} />
-                        )}
-                      </Stack>
-
-                      {showManualToken && (
-                        <Stack direction="horizontal" gap={2} wrap="wrap" align="end">
-                          <div style={{ flex: '1 1 320px' }}>
-                            <TextInput
-                              label="手动粘贴 Token（支持包含 token=... 的整行文本）"
-                              value={ztJwt}
-                              onChange={setZtJwt}
-                              placeholder="eyJ..."
-                            />
-                          </div>
-                          <Button
-                            label={busy === 'zt-register' ? '绑定中...' : '绑定设备'}
-                            variant="secondary"
-                            isLoading={busy === 'zt-register'}
-                            isDisabled={busy !== null || !isTauri || !ztJwt.trim()}
-                            onClick={handleRegisterZeroTrust}
-                          />
-                        </Stack>
-                      )}
-                    </Stack>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Subpanel 02: Scan Parameters & Action */}
-            <div className="warp-subpanel">
-              <div className="warp-section-head">
-                <span className="warp-section-tag">STEP 02</span>
-                <Text size="sm">扫描参数与一键执行</Text>
-              </div>
-              <Stack direction="horizontal" gap={3} wrap="wrap" align="end" justify="between">
-                <div style={{ flex: '2 1 240px' }}>
-                  <TextInput
-                    label="注册代理（留空自动读取系统代理）"
-                    value={proxyInput}
-                    onChange={setProxyInput}
-                    placeholder="http://127.0.0.1:7897"
-                  />
-                </div>
-                <div style={{ width: 105 }}>
-                  <TextInput label="抽样 (-n)" value={sample} onChange={setSample} placeholder="5" />
-                </div>
-                <div style={{ width: 105 }}>
-                  <TextInput label="导出数量" value={maxNodes} onChange={setMaxNodes} placeholder="8" />
-                </div>
+        {/* Live Progress Bar */}
+        {progress && (
+          <div className="warp-card" style={{ padding: '12px 16px' }}>
+            <Stack direction="vertical" gap={1}>
+              <Stack direction="horizontal" justify="between" align="center">
                 <Stack direction="horizontal" gap={2} align="center">
-                  <button
-                    type="button"
-                    className="warp-primary-btn"
-                    disabled={busy !== null || !isTauri}
-                    onClick={handleScan}
-                  >
-                    <IconRadar />
-                    <span>{busy === 'scan' ? '扫描中...' : '一键扫描并生成'}</span>
-                  </button>
-                  <Button
-                    label={busy === 'register' ? '注册中...' : '重置账号'}
-                    variant="secondary"
-                    isLoading={busy === 'register'}
-                    isDisabled={busy !== null || !isTauri}
-                    onClick={() => handleRegister(true)}
-                  />
-                  {!status?.warpscoutReady && (
-                    <Button
-                      label={busy === 'prepare' ? '下载中...' : '下载工具'}
-                      variant="secondary"
-                      isLoading={busy === 'prepare'}
-                      isDisabled={busy !== null || !isTauri}
-                      onClick={handlePrepare}
-                    />
-                  )}
+                  <span className="warp-pulse-dot" />
+                  <Text size="sm">{progress.label}</Text>
                 </Stack>
+                <Text size="sm" color="secondary">
+                  {progressPct}%
+                </Text>
               </Stack>
-            </div>
+              <div className="warp-progress-wrap">
+                <div className="warp-progress-bar" style={{ width: `${progressPct}%` }} />
+              </div>
+            </Stack>
+          </div>
+        )}
 
-            {progress && (
-              <Stack direction="vertical" gap={1}>
-                <Stack direction="horizontal" justify="between" align="center">
-                  <Stack direction="horizontal" gap={2} align="center">
-                    <span className="warp-pulse-dot" />
-                    <Text size="sm">{progress.label}</Text>
-                  </Stack>
-                  <Text size="sm" color="secondary">
-                    {progressPct}%
-                  </Text>
-                </Stack>
-                <div className="warp-progress-wrap">
-                  <div className="warp-progress-bar" style={{ width: `${progressPct}%` }} />
-                </div>
-              </Stack>
-            )}
-          </Stack>
-        </div>
-
-        {/* Tabbed Content Area */}
-        <div className="warp-card">
+        {/* Tabbed Results Panel */}
+        <div className="warp-card" style={{ flex: 1 }}>
           <Stack direction="vertical" gap={3}>
             <Stack direction="horizontal" justify="between" align="center" wrap="wrap" gap={2}>
               <div className="warp-segmented">
@@ -844,9 +779,9 @@ export default function App() {
                   </div>
                 </Stack>
               ) : (
-                <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--app-muted)' }}>
+                <div style={{ padding: '72px 16px', textAlign: 'center', color: 'var(--app-muted)' }}>
                   <Text size="sm" color="secondary">
-                    点击上方「一键扫描并生成」开始优选低延迟 WARP 节点
+                    点击左侧「一键扫描并生成配置」开始优选低延迟 WARP 节点
                   </Text>
                 </div>
               )
@@ -857,7 +792,7 @@ export default function App() {
               scanResult ? (
                 <CodeBlock code={scanResult.yamlContent} language="yaml" />
               ) : (
-                <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--app-muted)' }}>
+                <div style={{ padding: '72px 16px', textAlign: 'center', color: 'var(--app-muted)' }}>
                   <Text size="sm" color="secondary">
                     扫描完成后将在此显示生成的 Mihomo YAML 配置
                   </Text>
@@ -874,7 +809,7 @@ export default function App() {
             )}
           </Stack>
         </div>
-      </Stack>
-    </main>
+      </main>
+    </div>
   );
 }
