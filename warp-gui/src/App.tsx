@@ -473,10 +473,7 @@ export default function App() {
                     <button
                       type="button"
                       className={`warp-seg-btn ${accountMode === 'zero-trust' ? 'active' : ''}`}
-                      onClick={() => {
-                        setAccountMode('zero-trust');
-                        if (proto === 'masque') setProto('awg');
-                      }}
+                      onClick={() => setAccountMode('zero-trust')}
                     >
                       Zero Trust
                     </button>

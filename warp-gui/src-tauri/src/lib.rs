@@ -379,7 +379,7 @@ fn build_mihomo_yaml(
     zt: Option<&ZeroTrustAccount>,
 ) -> Result<String, String> {
     let is_wg_like = proto == "awg" || proto == "wg";
-    let use_zt = is_wg_like && zt.is_some();
+    let use_zt = zt.is_some();
 
     let private_key = if let Some(acc) = zt.filter(|_| is_wg_like) {
         acc.private_key.clone()
@@ -393,13 +393,13 @@ fn build_mihomo_yaml(
         get_yaml_value(best_yaml, "public-key")
             .ok_or_else(|| "best-mihomo.yaml missing public-key".to_string())?
     };
-    let ip = if let Some(acc) = zt.filter(|_| is_wg_like) {
+    let ip = if let Some(acc) = zt {
         acc.ip.clone()
     } else {
         get_yaml_value(best_yaml, "ip")
             .ok_or_else(|| "best-mihomo.yaml missing ip".to_string())?
     };
-    let ipv6 = if let Some(acc) = zt.filter(|_| is_wg_like) {
+    let ipv6 = if let Some(acc) = zt {
         acc.ipv6.clone()
     } else {
         get_yaml_value(best_yaml, "ipv6")
@@ -905,14 +905,7 @@ fn scan_endpoints_blocking(
                 .map_err(|e| format!("Failed reading zero-trust-account.json: {e}"))?;
             let acc: ZeroTrustAccount = serde_json::from_str(&raw)
                 .map_err(|e| format!("Invalid zero-trust-account.json: {e}"))?;
-            if used_proto == "masque" || used_proto == "masque-h2" {
-                emit_log(
-                    &app,
-                    "提示：Zero Trust 密钥仅适用于 AWG / WireGuard，当前 MASQUE 将继续使用普通 WARP 凭证。",
-                );
-            } else {
-                emit_log(&app, "已启用 Zero Trust 团队设备密钥生成 Mihomo 配置。");
-            }
+            emit_log(&app, "已启用 Zero Trust 模式生成 Mihomo 配置。");
             Some(acc)
         } else {
             return Err("已选择 Zero Trust 模式，但尚未注册 Zero Trust 设备，请先填写 JWT 注册。".to_string());
