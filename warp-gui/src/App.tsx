@@ -361,33 +361,78 @@ export default function App() {
       {/* Left Sidebar: Brand + Stepper + Controls */}
       <aside className="warp-sidebar">
         <div className="warp-brand">
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
-              background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 10px rgba(15, 23, 42, 0.25)',
-              flexShrink: 0,
-              overflow: 'hidden',
-            }}
-          >
-            <svg width="42" height="42" viewBox="0 0 64 64" fill="none">
-              <circle cx="32" cy="32" r="27" stroke="#f97316" strokeOpacity="0.4" strokeWidth="2.6" />
-              <circle cx="32" cy="32" r="20" stroke="#f97316" strokeOpacity="0.7" strokeWidth="2.8" />
-              <circle cx="32" cy="32" r="14.5" fill="#f97316" />
-              <polygon points="35,19 24,34 32,34 29,45 40,30 32,30" fill="#ffffff" />
-              <circle cx="50" cy="13" r="3.4" fill="#ffffff" />
-            </svg>
+          <div className="warp-brand-left">
+            <div
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 12,
+                background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 4px 10px rgba(15, 23, 42, 0.25)',
+                flexShrink: 0,
+                overflow: 'hidden',
+              }}
+            >
+              <svg width="40" height="40" viewBox="0 0 64 64" fill="none">
+                <circle cx="32" cy="32" r="27" stroke="#f97316" strokeOpacity="0.4" strokeWidth="2.6" />
+                <circle cx="32" cy="32" r="20" stroke="#f97316" strokeOpacity="0.7" strokeWidth="2.8" />
+                <circle cx="32" cy="32" r="14.5" fill="#f97316" />
+                <polygon points="35,19 24,34 32,34 29,45 40,30 32,30" fill="#ffffff" />
+                <circle cx="50" cy="13" r="3.4" fill="#ffffff" />
+              </svg>
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <Heading level={4}>WARP 节点优选</Heading>
+              <Text size="sm" color="secondary">
+                {status ? `${status.os} / ${status.arch}` : '跨平台桌面端'}
+              </Text>
+            </div>
           </div>
-          <div style={{ minWidth: 0 }}>
-            <Heading level={4}>WARP 节点优选</Heading>
-            <Text size="sm" color="secondary">
-              {status ? `${status.os} / ${status.arch}` : '跨平台桌面端'}
-            </Text>
+
+          <div className="warp-brand-actions">
+            <button
+              type="button"
+              className="warp-icon-btn"
+              title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                {theme === 'dark' ? (
+                  <>
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                  </>
+                ) : (
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                )}
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="warp-icon-btn"
+              title="打开配置目录"
+              disabled={!isTauri}
+              onClick={handleOpenDir}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="warp-icon-btn"
+              title="重置 WARP 账号"
+              disabled={busy !== null || !isTauri}
+              onClick={() => handleRegister(true)}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -511,8 +556,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Primary CTA & Utility Actions */}
-        <Stack direction="vertical" gap={2} style={{ marginTop: 'auto' }}>
+        {/* Primary CTA */}
+        <div className="warp-sidebar-footer">
           <button
             type="button"
             className="warp-primary-btn"
@@ -522,50 +567,7 @@ export default function App() {
             <IconRadar />
             <span>{busy === 'scan' ? '正在优选扫描...' : '一键扫描并生成配置'}</span>
           </button>
-
-          <div className="warp-util-bar">
-            <button
-              type="button"
-              className="warp-util-btn"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                {theme === 'dark' ? (
-                  <>
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                  </>
-                ) : (
-                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                )}
-              </svg>
-              <span>{theme === 'dark' ? '浅色' : '深色'}</span>
-            </button>
-            <button
-              type="button"
-              className="warp-util-btn"
-              disabled={!isTauri}
-              onClick={handleOpenDir}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-              </svg>
-              <span>目录</span>
-            </button>
-            <button
-              type="button"
-              className="warp-util-btn"
-              disabled={busy !== null || !isTauri}
-              onClick={() => handleRegister(true)}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                <path d="M3 3v5h5" />
-              </svg>
-              <span>{busy === 'register' ? '重置中' : '重置'}</span>
-            </button>
-          </div>
-        </Stack>
+        </div>
       </aside>
 
       {/* Right Main Workspace */}

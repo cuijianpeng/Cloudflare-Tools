@@ -94,11 +94,51 @@ body {
 .warp-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
   border-radius: 14px;
   background: linear-gradient(135deg, rgba(243, 128, 32, 0.12), rgba(59, 130, 246, 0.1));
   border: 1px solid var(--app-border);
+}
+
+.warp-brand-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.warp-brand-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.warp-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--app-border);
+  background: var(--app-card-bg);
+  color: var(--app-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.warp-icon-btn:hover:not(:disabled) {
+  color: var(--app-text);
+  border-color: var(--app-muted);
+  transform: translateY(-1px);
+}
+
+.warp-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .warp-card {
@@ -318,37 +358,10 @@ body {
   cursor: not-allowed;
 }
 
-.warp-util-bar {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.warp-util-btn {
-  border: 1px solid var(--app-border);
-  background: var(--app-row-hover);
-  color: var(--app-muted);
-  padding: 7px 8px;
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  transition: all 0.15s ease;
-}
-
-.warp-util-btn:hover:not(:disabled) {
-  color: var(--app-text);
-  border-color: var(--app-muted);
-  background: var(--app-card-bg);
-}
-
-.warp-util-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.warp-sidebar-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--app-border);
 }
 
 .warp-progress-wrap {
