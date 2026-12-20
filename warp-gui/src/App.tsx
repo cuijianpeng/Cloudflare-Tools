@@ -355,21 +355,24 @@ export default function App() {
             <Stack direction="horizontal" align="center" gap={3}>
               <div
                 style={{
-                  width: 42,
-                  height: 42,
+                  width: 44,
+                  height: 44,
                   borderRadius: 12,
-                  background: 'linear-gradient(135deg, #f38020, #f97316)',
-                  color: '#fff',
+                  background: 'linear-gradient(135deg, #0f172a, #1e3a8a)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontWeight: 800,
-                  fontSize: 20,
-                  boxShadow: '0 4px 12px rgba(243, 128, 32, 0.35)',
+                  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.28)',
                   flexShrink: 0,
                 }}
               >
-                W
+                <svg width="32" height="32" viewBox="0 0 64 64" fill="none">
+                  <circle cx="32" cy="32" r="24" stroke="#f97316" strokeOpacity="0.35" strokeWidth="2.5" />
+                  <circle cx="32" cy="32" r="17" stroke="#f97316" strokeOpacity="0.65" strokeWidth="2.5" />
+                  <circle cx="32" cy="32" r="11" fill="#f97316" />
+                  <polygon points="34,23 26,33 32,33 30,41 38,31 32,31" fill="#ffffff" />
+                  <circle cx="47" cy="16" r="2.8" fill="#ffffff" />
+                </svg>
               </div>
               <Stack direction="vertical" gap={0}>
                 <Heading level={3}>Cloudflare WARP 节点优选</Heading>
