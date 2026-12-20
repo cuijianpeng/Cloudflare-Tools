@@ -1,4 +1,7 @@
 #!/bin/bash
+# ---- Capture proxy for WARP registration before clearing env ----
+ORIG_PROXY="${HTTPS_PROXY:-${https_proxy:-${HTTP_PROXY:-${http_proxy:-${ALL_PROXY:-${all_proxy:-}}}}}}"
+
 # ---- Proxy-free execution environment ----
 # Run this tool without inheriting HTTP/HTTPS/SOCKS proxy environment variables.
 # This does NOT modify the user's shell configuration or system proxy settings.
@@ -37,6 +40,45 @@ quote_yaml() {
     local value="$1"
     value=${value//\'/\'\'}
     printf "'%s'" "$value"
+}
+
+get_system_proxy_url() {
+    if [ -n "${ORIG_PROXY:-}" ]; then
+        printf '%s' "$ORIG_PROXY"
+        return 0
+    fi
+    if command -v scutil >/dev/null 2>&1; then
+        local proxy_info enabled host port
+        proxy_info="$(scutil --proxy 2>/dev/null || true)"
+        enabled="$(printf '%s\n' "$proxy_info" | awk '/HTTPSEnable/ {print $3; exit}')"
+        if [ "$enabled" = "1" ]; then
+            host="$(printf '%s\n' "$proxy_info" | awk '/HTTPSProxy/ {print $3; exit}')"
+            port="$(printf '%s\n' "$proxy_info" | awk '/HTTPSPort/ {print $3; exit}')"
+            if [ -n "$host" ] && [ -n "$port" ]; then
+                printf 'http://%s:%s' "$host" "$port"
+                return 0
+            fi
+        fi
+        enabled="$(printf '%s\n' "$proxy_info" | awk '/HTTPEnable/ {print $3; exit}')"
+        if [ "$enabled" = "1" ]; then
+            host="$(printf '%s\n' "$proxy_info" | awk '/HTTPProxy/ {print $3; exit}')"
+            port="$(printf '%s\n' "$proxy_info" | awk '/HTTPPort/ {print $3; exit}')"
+            if [ -n "$host" ] && [ -n "$port" ]; then
+                printf 'http://%s:%s' "$host" "$port"
+                return 0
+            fi
+        fi
+        enabled="$(printf '%s\n' "$proxy_info" | awk '/SOCKSEnable/ {print $3; exit}')"
+        if [ "$enabled" = "1" ]; then
+            host="$(printf '%s\n' "$proxy_info" | awk '/SOCKSProxy/ {print $3; exit}')"
+            port="$(printf '%s\n' "$proxy_info" | awk '/SOCKSPort/ {print $3; exit}')"
+            if [ -n "$host" ] && [ -n "$port" ]; then
+                printf 'socks5://%s:%s' "$host" "$port"
+                return 0
+            fi
+        fi
+    fi
+    return 1
 }
 
 get_yaml_value() {
@@ -138,8 +180,20 @@ if [ -f "$ACCOUNT_FILE" ]; then
     printf '%s\n' 'Existing WARP account found; registration skipped.'
 else
     printf '%s\n' 'Registering a new WARP account. Please wait...'
-    if ! (cd "$WARPSCOUT_DIR" && "$WARPSCOUT_EXE" register); then
-        print_error "WARP account registration failed. Check your network and try again."
+    PROXY_URL="$(get_system_proxy_url || true)"
+    REGISTER_OK=0
+    if [ -n "$PROXY_URL" ]; then
+        printf '%s\n' "Using detected proxy for registration: $PROXY_URL"
+        if (cd "$WARPSCOUT_DIR" && "$WARPSCOUT_EXE" register -proxy "$PROXY_URL"); then
+            REGISTER_OK=1
+        else
+            printf '%s\n' 'Proxy registration failed; retrying direct registration...'
+        fi
+    fi
+    if [ "$REGISTER_OK" -ne 1 ]; then
+        if ! (cd "$WARPSCOUT_DIR" && "$WARPSCOUT_EXE" register); then
+            print_error "WARP account registration failed. Check your network and try again."
+        fi
     fi
     if [ ! -f "$ACCOUNT_FILE" ]; then
         print_error "Registration completed but warpscout-account.json was not created."
@@ -147,12 +201,18 @@ else
 fi
 printf '%s\n' 'WARP account is ready.'
 
-printf '\n%s\n' '[3/5] Scanning MASQUE-H2 endpoints...'
-printf '%s\n' 'This scan tests about 280 endpoints. Please wait...'
+printf '\n%s\n' '[3/5] Scanning endpoints...'
+printf '%s\n' 'Trying MASQUE-H2 first. Please wait...'
 rm -f "$REPORT_FILE" "$BEST_FILE"
 
+SCAN_PROTO="masque-h2"
 if ! (cd "$WARPSCOUT_DIR" && "$WARPSCOUT_EXE" scan -p masque-h2 -n 20 -o scan-report.txt -conf best-mihomo.yaml -conf-type mihomo); then
-    print_error "MASQUE-H2 scan failed. Check your network and try again."
+    printf '\n%s\n' 'MASQUE-H2 is blocked or unavailable on this network. Falling back to AWG (AmneziaWG)...'
+    rm -f "$REPORT_FILE" "$BEST_FILE"
+    SCAN_PROTO="awg"
+    if ! (cd "$WARPSCOUT_DIR" && "$WARPSCOUT_EXE" scan -p awg -n 20 -o scan-report.txt -conf best-mihomo.yaml -conf-type mihomo); then
+        print_error "Both MASQUE-H2 and AWG scans failed. Check your network and try again."
+    fi
 fi
 
 if [ ! -f "$REPORT_FILE" ]; then
@@ -225,7 +285,29 @@ SNI="$(get_yaml_value "$BEST_FILE" 'sni')"
 [ -n "$PRIVATE_KEY" ] || print_error "best-mihomo.yaml is missing required field: private-key."
 [ -n "$PUBLIC_KEY" ] || print_error "best-mihomo.yaml is missing required field: public-key."
 [ -n "$IP" ] || print_error "best-mihomo.yaml is missing required field: ip."
-[ -n "$SNI" ] || print_error "best-mihomo.yaml is missing required field: sni."
+
+AWG_OPTION_BLOCK=""
+if [ "$SCAN_PROTO" = "awg" ]; then
+    NODE_PREFIX="WARP-AWG-"
+    AWG_OPTION_BLOCK="$(awk '
+        /^[[:space:]]*amnezia-wg-option[[:space:]]*:/ {
+            in_awg=1
+            print "    amnezia-wg-option:"
+            next
+        }
+        in_awg {
+            if ($0 ~ /^[[:space:]]{6,}[^[:space:]]/) {
+                sub(/^[[:space:]]+/, "")
+                print "      " $0
+            } else {
+                in_awg=0
+            }
+        }
+    ' "$BEST_FILE")"
+else
+    NODE_PREFIX="WARP-H2-"
+    [ -n "$SNI" ] || print_error "best-mihomo.yaml is missing required field: sni."
+fi
 
 TEMP_OUTPUT="$OUTPUT_FILE.tmp"
 rm -f "$TEMP_OUTPUT"
@@ -242,25 +324,46 @@ rm -f "$TEMP_OUTPUT"
     while IFS= read -r ENDPOINT; do
         [ -n "$ENDPOINT" ] || continue
         INDEX=$((INDEX + 1))
-        NAME=$(printf 'WARP-H2-%02d' "$INDEX")
+        NAME=$(printf '%s%02d' "$NODE_PREFIX" "$INDEX")
         SERVER="${ENDPOINT%:*}"
         PORT="${ENDPOINT##*:}"
 
         printf '  - name: %s\n' "$(quote_yaml "$NAME")"
-        printf '%s\n' '    type: masque'
-        printf '    server: %s\n' "$SERVER"
-        printf '    port: %s\n' "$PORT"
-        printf '%s\n' '    network: h2'
-        printf '    sni: %s\n' "$(quote_yaml "$SNI")"
-        printf '    private-key: %s\n' "$(quote_yaml "$PRIVATE_KEY")"
-        printf '    public-key: %s\n' "$(quote_yaml "$PUBLIC_KEY")"
-        printf '    ip: %s\n' "$(quote_yaml "$IP")"
-        if [ -n "$IPV6" ]; then
-            printf '    ipv6: %s\n' "$(quote_yaml "$IPV6")"
+        if [ "$SCAN_PROTO" = "awg" ]; then
+            printf '%s\n' '    type: wireguard'
+            printf '    private-key: %s\n' "$(quote_yaml "$PRIVATE_KEY")"
+            printf '    ip: %s\n' "$(quote_yaml "$IP")"
+            if [ -n "$IPV6" ]; then
+                printf '    ipv6: %s\n' "$(quote_yaml "$IPV6")"
+            fi
+            printf '%s\n' '    peers:'
+            printf '      - server: %s\n' "$SERVER"
+            printf '        port: %s\n' "$PORT"
+            printf '        public-key: %s\n' "$(quote_yaml "$PUBLIC_KEY")"
+            printf '%s\n' "        allowed-ips: ['0.0.0.0/0']"
+            printf '%s\n' '        persistent-keepalive: 25'
+            if [ -n "$AWG_OPTION_BLOCK" ]; then
+                printf '%s\n' "$AWG_OPTION_BLOCK"
+            fi
+            printf '%s\n' '    udp: true'
+            printf '%s\n' '    remote-dns-resolve: true'
+            printf '%s\n' '    dns: [1.1.1.1, 1.0.0.1]'
+        else
+            printf '%s\n' '    type: masque'
+            printf '    server: %s\n' "$SERVER"
+            printf '    port: %s\n' "$PORT"
+            printf '%s\n' '    network: h2'
+            printf '    sni: %s\n' "$(quote_yaml "$SNI")"
+            printf '    private-key: %s\n' "$(quote_yaml "$PRIVATE_KEY")"
+            printf '    public-key: %s\n' "$(quote_yaml "$PUBLIC_KEY")"
+            printf '    ip: %s\n' "$(quote_yaml "$IP")"
+            if [ -n "$IPV6" ]; then
+                printf '    ipv6: %s\n' "$(quote_yaml "$IPV6")"
+            fi
+            printf '%s\n' '    udp: true'
+            printf '%s\n' '    remote-dns-resolve: true'
+            printf '%s\n' '    dns: [1.1.1.1, 1.0.0.1]'
         fi
-        printf '%s\n' '    udp: true'
-        printf '%s\n' '    remote-dns-resolve: true'
-        printf '%s\n' '    dns: [1.1.1.1, 1.0.0.1]'
         printf '%s\n' ''
     done < "$SELECTED_FILE"
 
@@ -273,7 +376,7 @@ rm -f "$TEMP_OUTPUT"
     while IFS= read -r ENDPOINT; do
         [ -n "$ENDPOINT" ] || continue
         INDEX=$((INDEX + 1))
-        printf '      - WARP-H2-%02d\n' "$INDEX"
+        printf '      - %s%02d\n' "$NODE_PREFIX" "$INDEX"
     done < "$SELECTED_FILE"
 
     printf '%s\n' '    url: https://www.cloudflare.com/cdn-cgi/trace'

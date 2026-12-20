@@ -28,6 +28,32 @@ function Quote-Yaml([string] $Value) {
     return "'" + $Value.Replace("'", "''") + "'"
 }
 
+function Get-SystemProxyUrl {
+    foreach ($name in @('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy')) {
+        $val = [Environment]::GetEnvironmentVariable($name)
+        if (-not [string]::IsNullOrWhiteSpace($val)) { return $val.Trim() }
+    }
+    try {
+        $reg = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction Stop
+        if ($reg.ProxyEnable -eq 1 -and -not [string]::IsNullOrWhiteSpace($reg.ProxyServer)) {
+            $server = $reg.ProxyServer.Trim()
+            if ($server -match '=') {
+                $parts = $server -split ';'
+                $httpsPart = $parts | Where-Object { $_ -match '^https=' } | Select-Object -First 1
+                $httpPart = $parts | Where-Object { $_ -match '^http=' } | Select-Object -First 1
+                $socksPart = $parts | Where-Object { $_ -match '^socks=' } | Select-Object -First 1
+                if ($httpsPart) { $server = 'http://' + ($httpsPart -replace '^https=', '') }
+                elseif ($httpPart) { $server = 'http://' + ($httpPart -replace '^http=', '') }
+                elseif ($socksPart) { $server = 'socks5://' + ($socksPart -replace '^socks=', '') }
+            } elseif ($server -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://') {
+                $server = 'http://' + $server
+            }
+            return $server
+        }
+    } catch {}
+    return $null
+}
+
 function Invoke-Warpscout([string] $ArgumentLine) {
     # warpscout writes normal progress messages to stderr. Start-Process keeps
     # PowerShell from turning those messages into NativeCommandError records.
@@ -36,6 +62,16 @@ function Invoke-Warpscout([string] $ArgumentLine) {
     $stderrFile = Join-Path $warpscoutDir ('warpscout-' + $stamp + '.stderr.tmp')
     try {
         $process = Start-Process -FilePath $warpscoutExe -ArgumentList $ArgumentLine -WorkingDirectory $warpscoutDir -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile
+        if ($process.ExitCode -ne 0) {
+            foreach ($f in @($stderrFile, $stdoutFile)) {
+                if (Test-Path -LiteralPath $f -PathType Leaf) {
+                    $content = Get-Content -LiteralPath $f -Raw -ErrorAction SilentlyContinue
+                    if (-not [string]::IsNullOrWhiteSpace($content)) {
+                        Write-Host $content.TrimEnd() -ForegroundColor DarkYellow
+                    }
+                }
+            }
+        }
         return $process.ExitCode
     } finally {
         Remove-Item -LiteralPath $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
@@ -113,18 +149,37 @@ try {
             Write-Host 'Existing WARP account found; registration skipped.'
         } else {
             Write-Host 'Registering a new WARP account. Please wait...'
-            $registerExitCode = Invoke-Warpscout 'register'
+            $proxyUrl = Get-SystemProxyUrl
+            $registerExitCode = 1
+            if (-not [string]::IsNullOrWhiteSpace($proxyUrl)) {
+                Write-Host ('Using detected proxy for registration: ' + $proxyUrl)
+                $registerExitCode = Invoke-Warpscout ('register -proxy ' + $proxyUrl)
+                if ($registerExitCode -ne 0) {
+                    Write-Host 'Proxy registration failed; retrying direct registration...' -ForegroundColor Yellow
+                    $registerExitCode = Invoke-Warpscout 'register'
+                }
+            } else {
+                $registerExitCode = Invoke-Warpscout 'register'
+            }
             if ($registerExitCode -ne 0) { throw 'WARP account registration failed. Check your network and try again.' }
             if (-not (Test-Path -LiteralPath $accountFile -PathType Leaf)) { throw 'Registration completed but warpscout-account.json was not created.' }
         }
         Write-Host 'WARP account is ready.' -ForegroundColor Green
 
         Write-Host ''
-        Write-Host '[3/5] Scanning MASQUE-H2 endpoints...' -ForegroundColor Cyan
-        Write-Host 'This scan tests about 280 endpoints. Please wait...'
+        Write-Host '[3/5] Scanning endpoints...' -ForegroundColor Cyan
+        Write-Host 'Trying MASQUE-H2 first. Please wait...'
         Remove-Item -LiteralPath $reportFile, $bestFile -Force -ErrorAction SilentlyContinue
+        $scanProto = 'masque-h2'
         $scanExitCode = Invoke-WarpscoutInteractive 'scan -p masque-h2 -n 20 -o scan-report.txt -conf best-mihomo.yaml -conf-type mihomo'
-        if ($scanExitCode -ne 0) { throw 'MASQUE-H2 scan failed. Check your network and try again.' }
+        if ($scanExitCode -ne 0) {
+            Write-Host ''
+            Write-Host 'MASQUE-H2 is blocked or unavailable on this network. Falling back to AWG (AmneziaWG)...' -ForegroundColor Yellow
+            Remove-Item -LiteralPath $reportFile, $bestFile -Force -ErrorAction SilentlyContinue
+            $scanProto = 'awg'
+            $scanExitCode = Invoke-WarpscoutInteractive 'scan -p awg -n 20 -o scan-report.txt -conf best-mihomo.yaml -conf-type mihomo'
+            if ($scanExitCode -ne 0) { throw 'Both MASQUE-H2 and AWG scans failed. Check your network and try again.' }
+        }
     } finally {
         Pop-Location
     }
@@ -168,10 +223,34 @@ try {
     $ip = Get-YamlValue $best 'ip'
     $ipv6 = Get-YamlValue $best 'ipv6'
     $sni = Get-YamlValue $best 'sni'
-    foreach ($required in @(@{ Name = 'private-key'; Value = $privateKey }, @{ Name = 'public-key'; Value = $publicKey }, @{ Name = 'ip'; Value = $ip }, @{ Name = 'sni'; Value = $sni })) {
-        if ([string]::IsNullOrWhiteSpace($required.Value)) { throw ('best-mihomo.yaml is missing required field: ' + $required.Name + '.') }
+
+    $awgOptionLines = New-Object 'System.Collections.Generic.List[string]'
+    if ($scanProto -eq 'awg') {
+        foreach ($required in @(@{ Name = 'private-key'; Value = $privateKey }, @{ Name = 'public-key'; Value = $publicKey }, @{ Name = 'ip'; Value = $ip })) {
+            if ([string]::IsNullOrWhiteSpace($required.Value)) { throw ('best-mihomo.yaml is missing required field: ' + $required.Name + '.') }
+        }
+        $inAwg = $false
+        foreach ($bLine in (Get-Content -LiteralPath $bestFile)) {
+            if ($bLine -match '^\s*amnezia-wg-option\s*:') {
+                $inAwg = $true
+                [void]$awgOptionLines.Add('    amnezia-wg-option:')
+                continue
+            }
+            if ($inAwg) {
+                if ($bLine -match '^\s{6,}\S') {
+                    [void]$awgOptionLines.Add('      ' + $bLine.Trim())
+                } else {
+                    $inAwg = $false
+                }
+            }
+        }
+    } else {
+        foreach ($required in @(@{ Name = 'private-key'; Value = $privateKey }, @{ Name = 'public-key'; Value = $publicKey }, @{ Name = 'ip'; Value = $ip }, @{ Name = 'sni'; Value = $sni })) {
+            if ([string]::IsNullOrWhiteSpace($required.Value)) { throw ('best-mihomo.yaml is missing required field: ' + $required.Name + '.') }
+        }
     }
 
+    $nodePrefix = if ($scanProto -eq 'awg') { 'WARP-AWG-' } else { 'WARP-H2-' }
     $yaml = New-Object 'System.Collections.Generic.List[string]'
     [void]$yaml.Add('mixed-port: 7890')
     [void]$yaml.Add('allow-lan: false')
@@ -181,27 +260,44 @@ try {
     [void]$yaml.Add('proxies:')
     for ($index = 0; $index -lt $endpoints.Count; $index++) {
         $parts = $endpoints[$index].Endpoint.Split(':')
-        $name = ('WARP-H2-{0:D2}' -f ($index + 1))
+        $name = ($nodePrefix + ('{0:D2}' -f ($index + 1)))
         [void]$yaml.Add(('  - name: ' + (Quote-Yaml $name)))
-        [void]$yaml.Add('    type: masque')
-        [void]$yaml.Add(('    server: ' + $parts[0]))
-        [void]$yaml.Add(('    port: ' + $parts[1]))
-        [void]$yaml.Add('    network: h2')
-        [void]$yaml.Add(('    sni: ' + (Quote-Yaml $sni)))
-        [void]$yaml.Add(('    private-key: ' + (Quote-Yaml $privateKey)))
-        [void]$yaml.Add(('    public-key: ' + (Quote-Yaml $publicKey)))
-        [void]$yaml.Add(('    ip: ' + (Quote-Yaml $ip)))
-        if (-not [string]::IsNullOrWhiteSpace($ipv6)) { [void]$yaml.Add(('    ipv6: ' + (Quote-Yaml $ipv6))) }
-        [void]$yaml.Add('    udp: true')
-        [void]$yaml.Add('    remote-dns-resolve: true')
-        [void]$yaml.Add('    dns: [1.1.1.1, 1.0.0.1]')
+        if ($scanProto -eq 'awg') {
+            [void]$yaml.Add('    type: wireguard')
+            [void]$yaml.Add(('    private-key: ' + (Quote-Yaml $privateKey)))
+            [void]$yaml.Add(('    ip: ' + (Quote-Yaml $ip)))
+            if (-not [string]::IsNullOrWhiteSpace($ipv6)) { [void]$yaml.Add(('    ipv6: ' + (Quote-Yaml $ipv6))) }
+            [void]$yaml.Add('    peers:')
+            [void]$yaml.Add(('      - server: ' + $parts[0]))
+            [void]$yaml.Add(('        port: ' + $parts[1]))
+            [void]$yaml.Add(('        public-key: ' + (Quote-Yaml $publicKey)))
+            [void]$yaml.Add("        allowed-ips: ['0.0.0.0/0']")
+            [void]$yaml.Add('        persistent-keepalive: 25')
+            foreach ($awgLine in $awgOptionLines) { [void]$yaml.Add($awgLine) }
+            [void]$yaml.Add('    udp: true')
+            [void]$yaml.Add('    remote-dns-resolve: true')
+            [void]$yaml.Add('    dns: [1.1.1.1, 1.0.0.1]')
+        } else {
+            [void]$yaml.Add('    type: masque')
+            [void]$yaml.Add(('    server: ' + $parts[0]))
+            [void]$yaml.Add(('    port: ' + $parts[1]))
+            [void]$yaml.Add('    network: h2')
+            [void]$yaml.Add(('    sni: ' + (Quote-Yaml $sni)))
+            [void]$yaml.Add(('    private-key: ' + (Quote-Yaml $privateKey)))
+            [void]$yaml.Add(('    public-key: ' + (Quote-Yaml $publicKey)))
+            [void]$yaml.Add(('    ip: ' + (Quote-Yaml $ip)))
+            if (-not [string]::IsNullOrWhiteSpace($ipv6)) { [void]$yaml.Add(('    ipv6: ' + (Quote-Yaml $ipv6))) }
+            [void]$yaml.Add('    udp: true')
+            [void]$yaml.Add('    remote-dns-resolve: true')
+            [void]$yaml.Add('    dns: [1.1.1.1, 1.0.0.1]')
+        }
         [void]$yaml.Add('')
     }
     [void]$yaml.Add('proxy-groups:')
     [void]$yaml.Add('  - name: WARP-AUTO')
     [void]$yaml.Add('    type: url-test')
     [void]$yaml.Add('    proxies:')
-    for ($index = 0; $index -lt $endpoints.Count; $index++) { [void]$yaml.Add(('      - WARP-H2-{0:D2}' -f ($index + 1))) }
+    for ($index = 0; $index -lt $endpoints.Count; $index++) { [void]$yaml.Add(('      - ' + $nodePrefix + ('{0:D2}' -f ($index + 1)))) }
     [void]$yaml.Add('    url: https://www.cloudflare.com/cdn-cgi/trace')
     [void]$yaml.Add('    interval: 300')
     [void]$yaml.Add('    tolerance: 50')

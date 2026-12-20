@@ -1,0 +1,20 @@
+# WARP local tools & private account/config files
+script/tools/
+script/warp-multi.yaml
+**/warpscout-account.json
+**/scan-report.txt
+**/best-mihomo.yaml
+**/warp-multi.yaml
+
+# Node & Vite
+node_modules/
+dist/
+*.local
+
+# Rust & Tauri
+warp-gui/src-tauri/target/
+warp-gui/src-tauri/gen/
+
+# OS files
+.DS_Store
+Thumbs.db
