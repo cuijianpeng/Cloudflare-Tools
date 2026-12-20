@@ -85,11 +85,10 @@ const COUNTRY_ZH: Record<string, string> = {
   CA: '加拿大',
 };
 
-const PROTO_OPTIONS: { value: 'auto' | 'masque' | 'awg' | 'masque-h2' | 'wg'; label: string }[] = [
+const PROTO_OPTIONS: { value: 'auto' | 'masque' | 'awg' | 'wg'; label: string }[] = [
   { value: 'auto', label: '自动回退' },
   { value: 'masque', label: 'MASQUE (QUIC)' },
   { value: 'awg', label: 'AWG' },
-  { value: 'masque-h2', label: 'MASQUE-H2' },
   { value: 'wg', label: 'WireGuard' },
 ];
 
@@ -107,7 +106,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'nodes' | 'yaml' | 'logs'>('nodes');
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [proxyInput, setProxyInput] = useState('');
-  const [proto, setProto] = useState<'auto' | 'masque' | 'awg' | 'masque-h2' | 'wg'>('masque');
+  const [proto, setProto] = useState<'auto' | 'masque' | 'awg' | 'wg'>('masque');
   const [sample, setSample] = useState('5');
   const [maxNodes, setMaxNodes] = useState('8');
   const [busy, setBusy] = useState<string | null>(null);
