@@ -15,12 +15,20 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
+            artifact: windows-x64
+            target: ''
             args: ''
           - platform: macos-latest
+            artifact: macos-arm64
+            target: 'aarch64-apple-darwin'
             args: '--target aarch64-apple-darwin'
-          - platform: macos-13
+          - platform: macos-latest
+            artifact: macos-x64
+            target: 'x86_64-apple-darwin'
             args: '--target x86_64-apple-darwin'
           - platform: ubuntu-22.04
+            artifact: linux-x64
+            target: ''
             args: ''
 
     runs-on: ${{ matrix.platform }}
@@ -36,7 +44,7 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || matrix.platform == 'macos-13' && 'x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -55,7 +63,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: warp-gui-${{ matrix.platform }}
+          name: warp-gui-${{ matrix.artifact }}
           path: |
             warp-gui/src-tauri/target/**/bundle/nsis/*.exe
             warp-gui/src-tauri/target/**/bundle/msi/*.msi
