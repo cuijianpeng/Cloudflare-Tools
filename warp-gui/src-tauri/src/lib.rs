@@ -299,6 +299,64 @@ fn parse_scan_report(report: &str) -> Vec<EndpointItem> {
     items
 }
 
+fn node_to_zh(colo: &str) -> &str {
+    match colo {
+        "LAX" => "美国洛杉矶",
+        "SJC" => "美国圣何塞",
+        "SEA" => "美国西雅图",
+        "ORD" => "美国芝加哥",
+        "EWR" | "JFK" => "美国纽约",
+        "IAD" => "美国华盛顿",
+        "DFW" => "美国达拉斯",
+        "MIA" => "美国迈阿密",
+        "ATL" => "美国亚特兰大",
+        "NRT" | "HND" => "日本东京",
+        "KIX" => "日本大阪",
+        "HKG" => "中国香港",
+        "SIN" => "新加坡",
+        "TPE" => "中国台湾",
+        "ICN" => "韩国首尔",
+        "FRA" => "德国法兰克福",
+        "LHR" => "英国伦敦",
+        "AMS" => "荷兰阿姆斯特丹",
+        "CDG" => "法国巴黎",
+        "SYD" => "澳大利亚悉尼",
+        "YYZ" => "加拿大多伦多",
+        "YVR" => "加拿大温哥华",
+        _ => colo,
+    }
+}
+
+fn country_to_zh(code: &str) -> &str {
+    match code {
+        "CN" => "中国",
+        "US" => "美国",
+        "JP" => "日本",
+        "HK" => "香港",
+        "SG" => "新加坡",
+        "TW" => "台湾",
+        "KR" => "韩国",
+        "DE" => "德国",
+        "GB" => "英国",
+        "NL" => "荷兰",
+        "FR" => "法国",
+        "AU" => "澳大利亚",
+        "CA" => "加拿大",
+        _ => code,
+    }
+}
+
+fn format_node_name(proto: &str, idx: usize, item: &EndpointItem) -> String {
+    let tag = match proto {
+        "awg" => "AWG",
+        "wg" => "WG",
+        _ => "H2",
+    };
+    let colo_zh = node_to_zh(&item.node);
+    let seen_zh = country_to_zh(&item.seen_as);
+    format!("WARP-{tag}-{:02} {colo_zh} (识别:{seen_zh})", idx + 1)
+}
+
 fn build_mihomo_yaml(
     proto: &str,
     best_yaml: &str,
@@ -333,11 +391,11 @@ fn build_mihomo_yaml(
         }
     }
 
-    let prefix = match proto {
-        "awg" => "WARP-AWG-",
-        "wg" => "WARP-WG-",
-        _ => "WARP-H2-",
-    };
+    let node_names: Vec<String> = selected
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| format_node_name(proto, idx, item))
+        .collect();
 
     let mut lines = vec![
         "mixed-port: 7890".to_string(),
@@ -352,9 +410,9 @@ fn build_mihomo_yaml(
         let mut parts = item.endpoint.split(':');
         let server = parts.next().unwrap_or("");
         let port = parts.next().unwrap_or("");
-        let name = format!("{prefix}{:02}", idx + 1);
+        let name = &node_names[idx];
 
-        lines.push(format!("  - name: {}", quote_yaml(&name)));
+        lines.push(format!("  - name: {}", quote_yaml(name)));
         if proto == "awg" || proto == "wg" {
             lines.push("    type: wireguard".to_string());
             lines.push(format!("    private-key: {}", quote_yaml(&private_key)));
@@ -397,18 +455,18 @@ fn build_mihomo_yaml(
     }
 
     lines.push("proxy-groups:".to_string());
-    lines.push("  - name: WARP-AUTO".to_string());
+    lines.push("  - name: WARP-自动优选".to_string());
     lines.push("    type: url-test".to_string());
     lines.push("    proxies:".to_string());
-    for idx in 0..selected.len() {
-        lines.push(format!("      - {prefix}{:02}", idx + 1));
+    for name in &node_names {
+        lines.push(format!("      - {}", quote_yaml(name)));
     }
     lines.push("    url: https://www.cloudflare.com/cdn-cgi/trace".to_string());
     lines.push("    interval: 300".to_string());
     lines.push("    tolerance: 50".to_string());
     lines.push("".to_string());
     lines.push("rules:".to_string());
-    lines.push("  - MATCH,WARP-AUTO".to_string());
+    lines.push("  - MATCH,WARP-自动优选".to_string());
 
     Ok(lines.join("\n") + "\n")
 }
