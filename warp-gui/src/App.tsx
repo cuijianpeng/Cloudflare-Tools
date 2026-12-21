@@ -93,6 +93,49 @@ const PROTO_OPTIONS: { value: 'auto' | 'masque' | 'awg' | 'wg'; label: string }[
   { value: 'wg', label: 'WireGuard' },
 ];
 
+const ACCOUNT_OPTIONS: { value: 'warp' | 'zero-trust'; label: string }[] = [
+  { value: 'warp', label: '普通 WARP' },
+  { value: 'zero-trust', label: 'Zero Trust' },
+];
+
+const SAMPLE_OPTIONS = ['3', '5', '10', '15', '20', '30', '50'].map((v) => ({ value: v, label: v }));
+const MAX_NODE_OPTIONS = ['4', '6', '8', '12', '16'].map((v) => ({ value: v, label: v }));
+
+interface SelectFieldProps<T extends string> {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}
+
+function SelectField<T extends string>({ label, value, options, disabled, onChange }: SelectFieldProps<T>) {
+  return (
+    <label className="warp-field">
+      <span className="warp-field-label">{label}</span>
+      <span className="warp-select-wrap">
+        <select
+          className="warp-select"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value as T)}
+        >
+          {options.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <span className="warp-select-arrow" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </span>
+    </label>
+  );
+}
+
 function pingVariant(pingMs: number | null): 'success' | 'warning' | 'error' | 'neutral' {
   if (pingMs === null) return 'neutral';
   if (pingMs < 150) return 'success';
@@ -166,9 +209,15 @@ function IconServer() {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
-    window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
-  );
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem('warp-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
   const [activeTab, setActiveTab] = useState<'nodes' | 'yaml' | 'logs'>('nodes');
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [accountMode, setAccountMode] = useState<'warp' | 'zero-trust'>('warp');
@@ -187,10 +236,24 @@ export default function App() {
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const logEndRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('warp-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
   }, [theme]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const appendLog = (line: string) => {
     setLogs((prev) => [...prev.slice(-400), line]);
@@ -258,9 +321,19 @@ export default function App() {
   }, [logs, activeTab]);
 
   const copyText = async (key: string, text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+        copyTimerRef.current = null;
+      }, 1800);
+    } catch (e) {
+      setError(`复制失败: ${String(e)}`);
+    }
   };
 
   const handleRegister = async (forceFresh = false) => {
@@ -304,6 +377,11 @@ export default function App() {
   };
 
   const handleScan = async () => {
+    if (accountMode === 'zero-trust' && !status?.zeroTrustReady) {
+      setError('请先在左侧绑定 Zero Trust 设备，或切换回普通 WARP。');
+      setShowZtForm(true);
+      return;
+    }
     setError(null);
     setBusy('scan');
     setProgress({ current: 5, total: 100, label: '初始化扫描任务...' });
@@ -443,35 +521,21 @@ export default function App() {
             <span className="warp-section-tag">STEP 01</span>
           </div>
 
-          <div className="warp-segmented full">
-            <button
-              type="button"
-              className={`warp-seg-btn ${accountMode === 'warp' ? 'active' : ''}`}
-              onClick={() => setAccountMode('warp')}
-            >
-              普通 WARP
-            </button>
-            <button
-              type="button"
-              className={`warp-seg-btn ${accountMode === 'zero-trust' ? 'active' : ''}`}
-              onClick={() => setAccountMode('zero-trust')}
-            >
-              Zero Trust
-            </button>
-          </div>
+          <SelectField
+            label="账号模式"
+            value={accountMode}
+            options={ACCOUNT_OPTIONS}
+            disabled={busy !== null}
+            onChange={setAccountMode}
+          />
 
-          <div className="warp-segmented full">
-            {PROTO_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className={`warp-seg-btn ${proto === opt.value ? 'active' : ''}`}
-                onClick={() => setProto(opt.value)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <SelectField
+            label="连接协议"
+            value={proto}
+            options={PROTO_OPTIONS}
+            disabled={busy !== null}
+            onChange={setProto}
+          />
 
           {accountMode === 'zero-trust' && (
             status?.zeroTrustReady && !showZtForm ? (
@@ -547,12 +611,20 @@ export default function App() {
             placeholder="http://127.0.0.1:7897"
           />
           <div className="warp-two-col">
-            <div>
-              <TextInput label="抽样 (-n)" value={sample} onChange={setSample} placeholder="5" />
-            </div>
-            <div>
-              <TextInput label="导出数量" value={maxNodes} onChange={setMaxNodes} placeholder="8" />
-            </div>
+            <SelectField
+              label="抽样 (-n)"
+              value={sample}
+              options={SAMPLE_OPTIONS}
+              disabled={busy !== null}
+              onChange={setSample}
+            />
+            <SelectField
+              label="导出数量"
+              value={maxNodes}
+              options={MAX_NODE_OPTIONS}
+              disabled={busy !== null}
+              onChange={setMaxNodes}
+            />
           </div>
         </div>
 
