@@ -430,6 +430,10 @@
             <li><strong>macOS</strong>：<code>macos-arm64</code>（Apple Silicon M 系列）与 <code>macos-x64</code>（Intel），格式为 <code>.dmg</code></li>
             <li><strong>Linux</strong>：<code>linux-x64</code>（<code>.AppImage</code> / <code>.deb</code>）</li>
           </ul>
+          <pre>xattr -cr "/Applications/WARP Node Scanner.app"</pre>
+          <p style="margin-top: 8px; font-size: 12.5px;">
+            macOS 提示“已损坏，无法打开”？因开源构建无 Apple 付费签名与公证，拖入「应用程序」后在终端执行上方命令清除下载隔离标记即可正常打开。
+          </p>
           <a class="dl-link" href="https://github.com/cuijianpeng/Cloudflare-Tools/actions/workflows/build-warp-gui.yml" target="_blank" rel="noreferrer">
             前往 GitHub Actions 获取最新构建产物 →
           </a>
@@ -463,20 +467,6 @@
               下载 Warp_MASQUE_Endpoint_macOS.sh →
             </a>
           </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <h2 class="section-title">其他资源</h2>
-        <div class="card">
-          <h3>CFNext 混淆 Pages 版</h3>
-          <p>
-            仓库根目录另附 <code>CFNext-混淆Pages版.zip</code>，可用于 Cloudflare Pages 部署场景。
-            详情请查看仓库文件列表。
-          </p>
-          <a class="dl-link" href="https://github.com/cuijianpeng/Cloudflare-Tools/blob/main/CFNext-%E6%B7%B7%E6%B7%86Pages%E7%89%88.zip" target="_blank" rel="noreferrer">
-            在 GitHub 中查看 →
-          </a>
         </div>
       </section>
 
