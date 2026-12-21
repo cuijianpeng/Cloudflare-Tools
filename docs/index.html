@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cloudflare-Tools · WARP 节点优选工具</title>
+    <meta
+      name="description"
+      content="Cloudflare 免费代理节点工具：提供跨平台 WARP Node Scanner 桌面端与 Windows / macOS 一键脚本，自动优选低延迟节点并导出 Mihomo YAML 配置。"
+    />
+    <style>
+      :root {
+        --bg: #eef2f6;
+        --card: #ffffff;
+        --sub: #f8fafc;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #64748b;
+        --orange: #f38020;
+        --orange-2: #f97316;
+        --blue: #3b82f6;
+        --green: #10b981;
+        --code-bg: #0f172a;
+        --code-text: #e2e8f0;
+        color-scheme: light;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          --bg: #0a0e17;
+          --card: #111827;
+          --sub: #151c2c;
+          --border: #232d42;
+          --text: #f1f5f9;
+          --muted: #94a3b8;
+          --code-bg: #070a12;
+          color-scheme: dark;
+        }
+      }
+
+      :root[data-theme='dark'] {
+        --bg: #0a0e17;
+        --card: #111827;
+        --sub: #151c2c;
+        --border: #232d42;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --code-bg: #070a12;
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .wrap {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 28px 20px 64px;
+      }
+
+      /* Header */
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 36px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .logo {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #0f172a, #1e3a8a);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+        flex-shrink: 0;
+      }
+
+      .brand-name {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .brand-sub {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .icon-btn {
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: border-color 0.15s ease, transform 0.15s ease;
+      }
+
+      .icon-btn:hover {
+        border-color: var(--muted);
+        transform: translateY(-1px);
+      }
+
+      /* Hero */
+      .hero {
+        background: linear-gradient(135deg, rgba(243, 128, 32, 0.12), rgba(59, 130, 246, 0.1));
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        padding: 40px 32px;
+        margin-bottom: 24px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(243, 128, 32, 0.16);
+        color: var(--orange);
+        margin-bottom: 14px;
+      }
+
+      .hero h1 {
+        margin: 0 0 12px;
+        font-size: clamp(28px, 4.5vw, 40px);
+        line-height: 1.2;
+        letter-spacing: -0.025em;
+      }
+
+      .hero p {
+        margin: 0 0 24px;
+        max-width: 660px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, var(--orange), var(--orange-2));
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        box-shadow: 0 6px 18px rgba(243, 128, 32, 0.34);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 22px rgba(243, 128, 32, 0.42);
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        font-size: 14px;
+        font-weight: 600;
+        transition: border-color 0.15s ease, transform 0.15s ease;
+      }
+
+      .btn-secondary:hover {
+        border-color: var(--muted);
+        transform: translateY(-1px);
+      }
+
+      /* Cards & Grids */
+      .section {
+        margin-top: 28px;
+      }
+
+      .section-title {
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0 0 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      @media (max-width: 760px) {
+        .grid-3,
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+        .hero {
+          padding: 28px 22px;
+        }
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px 20px;
+      }
+
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      .badge {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: rgba(59, 130, 246, 0.12);
+        color: var(--blue);
+      }
+
+      .badge.green {
+        background: rgba(16, 185, 129, 0.12);
+        color: var(--green);
+      }
+
+      .badge.orange {
+        background: rgba(243, 128, 32, 0.14);
+        color: var(--orange);
+      }
+
+      .steps {
+        margin: 10px 0 0;
+        padding-left: 18px;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      .steps li {
+        margin-bottom: 6px;
+      }
+
+      pre {
+        margin: 12px 0 0;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: var(--code-bg);
+        color: var(--code-text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12.5px;
+        overflow-x: auto;
+        line-height: 1.55;
+      }
+
+      .dl-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 14px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--orange);
+      }
+
+      .dl-link:hover {
+        text-decoration: underline;
+      }
+
+      .footer {
+        margin-top: 40px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .footer a {
+        color: var(--text);
+        font-weight: 500;
+      }
+
+      .footer a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="nav">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">
+            <svg width="36" height="36" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="27" stroke="#f97316" stroke-opacity="0.4" stroke-width="2.6" />
+              <circle cx="32" cy="32" r="20" stroke="#f97316" stroke-opacity="0.7" stroke-width="2.8" />
+              <circle cx="32" cy="32" r="14.5" fill="#f97316" />
+              <polygon points="35,19 24,34 32,34 29,45 40,30 32,30" fill="#ffffff" />
+              <circle cx="50" cy="13" r="3.4" fill="#ffffff" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">Cloudflare-Tools</div>
+            <div class="brand-sub">WARP 节点优选工具集</div>
+          </div>
+        </div>
+        <div class="nav-actions">
+          <button type="button" class="icon-btn" id="themeBtn" aria-label="切换主题">🌓 主题</button>
+          <a class="icon-btn" href="https://github.com/cuijianpeng/Cloudflare-Tools" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="pill">⚡ 开源免费 · 基于 warpscout</div>
+        <h1>一键优选低延迟 Cloudflare WARP 节点</h1>
+        <p>
+          提供跨平台桌面端应用 <strong>WARP Node Scanner</strong>（Windows / macOS / Linux）与轻量一键脚本，
+          自动完成账号注册、协议优选（MASQUE / AWG / WireGuard）并生成可直接导入 Clash / Mihomo 的 YAML 配置文件。
+        </p>
+        <div class="cta-row">
+          <a class="btn-primary" href="https://github.com/cuijianpeng/Cloudflare-Tools/actions/workflows/build-warp-gui.yml" target="_blank" rel="noreferrer">
+            下载桌面端构建产物
+          </a>
+          <a class="btn-secondary" href="https://github.com/cuijianpeng/Cloudflare-Tools/releases" target="_blank" rel="noreferrer">
+            查看 Releases
+          </a>
+          <a class="btn-secondary" href="https://youtu.be/orRbGeCv9-Y" target="_blank" rel="noreferrer">
+            视频教程
+          </a>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">核心功能</h2>
+        <div class="grid-3">
+          <div class="card">
+            <h3><span class="badge orange">账号</span> 普通 WARP &amp; Zero Trust</h3>
+            <p>支持一键匿名注册普通 WARP 账号，也支持绑定 Cloudflare Zero Trust 团队设备（内置登录窗口或手动粘贴 Token）。</p>
+          </div>
+          <div class="card">
+            <h3><span class="badge">协议</span> 多协议自动回退</h3>
+            <p>内置 <strong>自动回退</strong>、<strong>MASQUE (QUIC)</strong>、<strong>AWG</strong> 与 <strong>WireGuard</strong>，下拉框一键切换，自动避开被阻断的协议。</p>
+          </div>
+          <div class="card">
+            <h3><span class="badge green">导出</span> Clash / Mihomo YAML</h3>
+            <p>可视化展示延迟、机房位置与外部识别地区，支持一键复制 IP 或完整 <code>warp-multi.yaml</code> 配置文件。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">桌面端 WARP Node Scanner（推荐）</h2>
+        <div class="card">
+          <p>
+            使用 <strong>Tauri 2 + React + TypeScript</strong> 构建，体积小、启动快，自动检测并下载对应平台架构的
+            <code>warpscout</code> 核心引擎。支持以下构建目标：
+          </p>
+          <ul class="steps">
+            <li><strong>Windows</strong>：<code>windows-x64</code>（<code>.exe</code> / <code>.msi</code>）</li>
+            <li><strong>macOS</strong>：<code>macos-arm64</code>（Apple Silicon M 系列）与 <code>macos-x64</code>（Intel），格式为 <code>.dmg</code></li>
+            <li><strong>Linux</strong>：<code>linux-x64</code>（<code>.AppImage</code> / <code>.deb</code>）</li>
+          </ul>
+          <a class="dl-link" href="https://github.com/cuijianpeng/Cloudflare-Tools/actions/workflows/build-warp-gui.yml" target="_blank" rel="noreferrer">
+            前往 GitHub Actions 获取最新构建产物 →
+          </a>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">命令行一键脚本</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Windows <span class="badge">windows.bat</span></h3>
+            <ol class="steps">
+              <li>下载脚本并放入纯英文名称的文件夹中；</li>
+              <li>双击运行 <code>windows.bat</code>，等待自动注册并测速完成；</li>
+              <li>在当前目录获取生成的 <code>warp-multi.yaml</code> 并导入 Mihomo / Clash 客户端。</li>
+            </ol>
+            <a class="dl-link" href="https://raw.githubusercontent.com/cuijianpeng/Cloudflare-Tools/main/script/windows.bat" target="_blank" rel="noreferrer">
+              下载 windows.bat →
+            </a>
+          </div>
+
+          <div class="card">
+            <h3>macOS <span class="badge green">Intel / Apple Silicon</span></h3>
+            <ol class="steps">
+              <li>下载脚本并放入纯英文名称的文件夹；</li>
+              <li>在该目录打开终端，赋予权限并运行：</li>
+            </ol>
+            <pre>chmod +x ./Warp_MASQUE_Endpoint_macOS.sh
+./Warp_MASQUE_Endpoint_macOS.sh</pre>
+            <a class="dl-link" href="https://raw.githubusercontent.com/cuijianpeng/Cloudflare-Tools/main/script/Warp_MASQUE_Endpoint_macOS.sh" target="_blank" rel="noreferrer">
+              下载 Warp_MASQUE_Endpoint_macOS.sh →
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">其他资源</h2>
+        <div class="card">
+          <h3>CFNext 混淆 Pages 版</h3>
+          <p>
+            仓库根目录另附 <code>CFNext-混淆Pages版.zip</code>，可用于 Cloudflare Pages 部署场景。
+            详情请查看仓库文件列表。
+          </p>
+          <a class="dl-link" href="https://github.com/cuijianpeng/Cloudflare-Tools/blob/main/CFNext-%E6%B7%B7%E6%B7%86Pages%E7%89%88.zip" target="_blank" rel="noreferrer">
+            在 GitHub 中查看 →
+          </a>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div>
+          基于 <a href="https://github.com/vernette/warpscout" target="_blank" rel="noreferrer">warpscout</a> 构建 ·
+          MIT License
+        </div>
+        <div>
+          <a href="https://github.com/cuijianpeng/Cloudflare-Tools" target="_blank" rel="noreferrer">GitHub 仓库</a>
+          ·
+          <a href="https://youtu.be/orRbGeCv9-Y" target="_blank" rel="noreferrer">YouTube 教程</a>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var saved = localStorage.getItem('cf-tools-theme');
+        if (saved === 'light' || saved === 'dark') {
+          root.setAttribute('data-theme', saved);
+        }
+        var btn = document.getElementById('themeBtn');
+        if (btn) {
+          btn.addEventListener('click', function () {
+            var current = root.getAttribute('data-theme');
+            var isDark =
+              current === 'dark' ||
+              (!current && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            var next = isDark ? 'light' : 'dark';
+            root.setAttribute('data-theme', next);
+            localStorage.setItem('cf-tools-theme', next);
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

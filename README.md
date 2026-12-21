@@ -1,56 +1,121 @@
-# Cloudflare 免费代理节点工具
+# Cloudflare-Tools
 
-一些用于获取 Cloudflare 免费代理节点的工具。
+用于获取与优选 Cloudflare 免费代理节点的工具集合，包含跨平台桌面端应用 **WARP Node Scanner**（`warp-gui/`）以及 Windows / macOS 命令行一键脚本（`script/`）。
 
-## WARP 一键工具
+🌐 **在线主页（GitHub Pages）：** [https://cuijianpeng.github.io/Cloudflare-Tools/](https://cuijianpeng.github.io/Cloudflare-Tools/)  
+📺 **视频教程：** [YouTube - 阿尔忒弥斯实验室](https://youtu.be/orRbGeCv9-Y)
 
-### 1、功能说明
+---
 
-本工具可以一键注册 WARP 账户，并自动筛选 WARP MASQUE 优选节点。
+## 目录结构
 
-主要功能：
+```text
+Cloudflare-Tools/
+├── warp-gui/                     # 跨平台桌面端 WARP Node Scanner（Tauri 2 + React + TypeScript）
+├── script/                       # 命令行一键优选脚本
+│   ├── windows.bat               # Windows 一键脚本
+│   └── Warp_MASQUE_Endpoint_macOS.sh  # macOS（Intel / Apple Silicon）一键脚本
+├── docs/                         # GitHub Pages 静态主页
+├── .github/workflows/            # 自动构建多平台客户端 & 部署 GitHub Pages
+└── CFNext-混淆Pages版.zip         # Cloudflare Pages 混淆版部署包
+```
 
-- 一键注册 WARP 账户，无需用户自行准备 Cloudflare 账号；
-- 自动优选 WARP MASQUE 协议节点；
-- 自动生成 Clash/Mihomo 可用的 YAML 配置文件。
+---
 
-> **注：** 脚本全自动运行，无需手动干预。运行完成后，会在当前目录生成 YAML 配置文件，可直接导入支持的 Clash/Mihomo 客户端使用。
-### 2、适用平台
+## 方式一：桌面端 WARP Node Scanner（推荐）
 
-#### （1）Windows
+基于 **Tauri 2 + React + Vite** 构建的图形界面工具，无需手动敲命令。
 
-- 下载 `script/windows.bat`；
-- 新建文件夹，建议使用英文名称，避免中文路径可能带来的兼容性问题；
-- 将 `windows.bat` 放入新建的文件夹中；
-- 双击运行 `windows.bat`；
-- 脚本运行完成后，生成的 `warp-multi.yaml` 位于脚本所在目录，可直接导入 Mihomo / Clash 兼容的客户端使用。
+### 主要功能
 
-#### （2）macOS
+- **账号模式**：支持 `普通 WARP`（自动匿名注册）与 `Zero Trust`（团队名一键登录窗口绑定，或手动粘贴 Token）。
+- **连接协议**：支持 `自动回退`、`MASQUE (QUIC)`、`AWG`、`WireGuard`，下拉框一键切换。
+- **扫描参数**：支持自定义注册代理（留空自动读取）、预设档位选择**抽样数量 (`-n`)** 与**导出数量**。
+- **结果可视化**：展示最低延迟、可用节点数、当前协议、最优机房/识别地区、实时测速进度与日志。
+- **一键导出**：自动生成 `warp-multi.yaml`，支持一键复制单节点 IP 或完整 Mihomo YAML 配置。
+- **外观体验**：内置浅色 / 深色主题切换并自动记忆偏好。
 
-支持 **Intel（x86_64）** 和 **Apple Silicon（arm64）** Mac，包括 M1/M2/M3/M4 以及 MacBook Neo 等设备。
+### 下载与构建
 
-- 下载 `script/Warp_MASQUE_Endpoint_macOS.sh`；
-- 新建文件夹，建议使用英文名称，避免中文路径可能带来的兼容性问题；
-- 将 `Warp_MASQUE_Endpoint_macOS.sh` 放入新建的文件夹中；
-- 右键文件夹，选择“在终端打开”；
-- 给脚本赋予执行权限：
-  `chmod +x ./Warp_MASQUE_Endpoint_macOS.sh`
-- 运行脚本：
-  `./Warp_MASQUE_Endpoint_macOS.sh`
-- 脚本运行完成后，生成的 `warp-multi.yaml` 位于脚本所在目录，可直接导入 Mihomo / Clash 兼容的客户端使用。
+项目已配置 GitHub Actions 自动构建以下平台安装包：
 
-> **注意：** 脚本会自动检测当前 Mac 的 CPU 架构，并下载对应版本的 warpscout，无需手动选择 Intel 或 Apple Silicon 版本。
+| 平台 | 构建目标 | 产物格式 |
+| --- | --- | --- |
+| Windows | `windows-x64` | `.exe` / `.msi` |
+| macOS (Apple Silicon) | `macos-arm64` | `.dmg` |
+| macOS (Intel) | `macos-x64` | `.dmg` |
+| Linux | `linux-x64` | `.AppImage` / `.deb` |
 
-后续将根据实际使用情况，考虑更新 Linux、Android 等平台的版本。
+- 前往 [GitHub Actions · Build WARP Node Scanner](https://github.com/cuijianpeng/Cloudflare-Tools/actions/workflows/build-warp-gui.yml) 下载最新构建产物（Artifacts）。
+- 推送 `v*` 标签或手动触发 `workflow_dispatch` 即可自动构建。
 
-### 3、视频教程
+### 本地开发
 
-📺 **YouTube 教程：** [阿尔忒弥斯实验室](https://youtu.be/orRbGeCv9-Y)
+```bash
+cd warp-gui
+npm ci
+npm run dev          # 仅预览前端界面
+npx tauri dev        # 启动 Tauri 桌面端开发模式
+npx tauri build      # 构建当前平台安装包
+```
 
-### 4、特别鸣谢
+---
 
-本工具的部分功能基于以下开源项目：
+## 方式二：命令行一键脚本
+
+如果你更喜欢轻量脚本，可以直接使用 `script/` 目录下的脚本，运行完成后会在同目录生成 `warp-multi.yaml`，直接导入 Clash / Mihomo 兼容客户端即可。
+
+### Windows
+
+1. 下载 [`script/windows.bat`](script/windows.bat)；
+2. 新建一个**纯英文名称**的文件夹（避免中文路径兼容性问题）；
+3. 将 `windows.bat` 放入该文件夹并双击运行；
+4. 运行完成后，在同目录获取 `warp-multi.yaml`。
+
+### macOS
+
+支持 **Intel（x86_64）** 和 **Apple Silicon（arm64，M1/M2/M3/M4 等）**，脚本会自动检测 CPU 架构并下载对应的 `warpscout`。
+
+1. 下载 [`script/Warp_MASQUE_Endpoint_macOS.sh`](script/Warp_MASQUE_Endpoint_macOS.sh)；
+2. 新建一个**纯英文名称**的文件夹并放入脚本；
+3. 右键文件夹选择“在终端打开”，执行：
+
+```bash
+chmod +x ./Warp_MASQUE_Endpoint_macOS.sh
+./Warp_MASQUE_Endpoint_macOS.sh
+```
+
+4. 运行完成后，在同目录获取 `warp-multi.yaml`。
+
+---
+
+## 其他资源
+
+- `CFNext-混淆Pages版.zip`：仓库根目录附带的 Cloudflare Pages 混淆版部署包。
+
+---
+
+## 开启 GitHub Pages 说明
+
+仓库已包含 [`docs/index.html`](docs/index.html) 与自动部署工作流 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)。
+
+首次启用只需在 GitHub 仓库页面设置一次：
+
+1. 打开仓库 **Settings → Pages**；
+2. **Build and deployment → Source** 选择 **`GitHub Actions`**；
+3. 推送 `main` 分支（或到 **Actions → Deploy GitHub Pages** 手动点击 `Run workflow`），完成后即可访问：
+   [https://cuijianpeng.github.io/Cloudflare-Tools/](https://cuijianpeng.github.io/Cloudflare-Tools/)
+
+---
+
+## 特别鸣谢
+
+本工具的核心节点扫描与注册能力基于以下开源项目：
 
 - [warpscout](https://github.com/vernette/warpscout)
 
 感谢 `warpscout` 项目的开发者和贡献者。
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。
